@@ -47,6 +47,11 @@ interface LessonBoardProps {
 const TOOLBAR_WIDTH = 600;
 const TOOLBAR_HEIGHT = 52;
 const HOVER_HIDE_DELAY = 260;
+/// Survol d'une autre phrase pendant qu'une barre est ouverte : on attend un
+/// peu avant de déplacer la barre. Sans ce délai, la souris qui descendait
+/// vers une barre placée sous la phrase passait sur la ligne suivante, et la
+/// barre partait sur cette phrase avant qu'on puisse cliquer « Ré-expliquer ».
+const HOVER_SWITCH_DELAY = 220;
 
 /// Icônes 3D de la charte (/public/landing/emoji) ; « Écouter » n'a pas
 /// d'équivalent 3D : il garde un pictogramme dans une pastille
@@ -100,25 +105,54 @@ const LessonBoard: React.FC<LessonBoardProps> = ({
 	};
 	const toolbarRef = useRef<HTMLDivElement>(null);
 	const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const switchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const lastFocused = useRef<HTMLElement | null>(null);
 	const [target, setTarget] = useState<ToolbarTarget | null>(null);
 
 	const nodes: BoardNode[] = useMemo(() => parseBoardText(text), [text]);
 
-	const cancelHide = () => {
+	const cancelSwitch = useCallback(() => {
+		if (switchTimer.current) clearTimeout(switchTimer.current);
+		switchTimer.current = null;
+	}, []);
+	const cancelHide = useCallback(() => {
 		if (hideTimer.current) clearTimeout(hideTimer.current);
 		hideTimer.current = null;
-	};
+		cancelSwitch();
+	}, [cancelSwitch]);
 
 	const close = useCallback((restoreFocus = false) => {
 		cancelHide();
 		setTarget(null);
 		if (restoreFocus) lastFocused.current?.focus();
-	}, []);
+	}, [cancelHide]);
 
 	// Nouveau texte : on range la barre d'outils
 	useEffect(() => close(), [text, interactive, close]);
-	useEffect(() => () => cancelHide(), []);
+	useEffect(() => () => cancelHide(), [cancelHide]);
+
+	/// Survol d'une phrase : ouvre la barre tout de suite si aucune n'est
+	/// affichée, sinon la déplace après un court délai (annulé si la souris
+	/// atteint la barre). Une barre épinglée par un clic ne bouge pas au survol.
+	const hoverSentence = (element: HTMLElement, index: number, sentence: string) => {
+		if (!interactive) return;
+		if (!target) {
+			openForSentence(element, index, sentence, false);
+			return;
+		}
+		if (target.index === index) {
+			cancelHide();
+			return;
+		}
+		if (target.pinned) return;
+		if (hideTimer.current) clearTimeout(hideTimer.current);
+		hideTimer.current = null;
+		cancelSwitch();
+		switchTimer.current = setTimeout(() => {
+			switchTimer.current = null;
+			if (element.isConnected) openForSentence(element, index, sentence, false);
+		}, HOVER_SWITCH_DELAY);
+	};
 
 	/// Position de la barre : au-dessus de la première ligne de la phrase, ou
 	/// en dessous de la dernière s'il n'y a pas la place.
@@ -327,8 +361,11 @@ const LessonBoard: React.FC<LessonBoardProps> = ({
 				role={interactive ? "button" : undefined}
 				aria-haspopup={interactive ? "menu" : undefined}
 				aria-expanded={interactive ? target?.index === sentence.index : undefined}
-				onMouseEnter={(e) => openForSentence(e.currentTarget, sentence.index, sentence.text, false)}
-				onMouseLeave={scheduleHide}
+				onMouseEnter={(e) => hoverSentence(e.currentTarget, sentence.index, sentence.text)}
+				onMouseLeave={() => {
+					cancelSwitch();
+					scheduleHide();
+				}}
 				onFocus={(e) => (lastFocused.current = e.currentTarget)}
 				onClick={(e) => {
 					if (!interactive) return;

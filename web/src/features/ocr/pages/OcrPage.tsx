@@ -5,6 +5,8 @@ import { OcrTypeSelector } from "@features/ocr/components/OcrTypeSelector/OcrTyp
 import { OcrFileUploader } from "@features/ocr/components/OcrFileUploader/OcrFileUploader";
 import { OcrActionModal } from "../components/OcrActionModal/OcrActionModal";
 import { useOcrStore } from "../store/ocr.store";
+import { useBulletinStore } from "../store/bulletin.store";
+import { BulletinResult } from "@features/ocr/components/BulletinResult/BulletinResult";
 import ScreenLayout from "@shared/components/ScreenLayout.component";
 import Emoji3D from "@features/landing/ui/Emoji3D.component";
 import DuelMilo3D, { type DuelDance } from "@features/duels/components/DuelMilo3D.component";
@@ -26,6 +28,7 @@ const TAUNTS = ["Hello", "67", "HatLook"];
  */
 const OcrPage: React.FC = () => {
 	const resetOcrWorkflow = useOcrStore((state) => state.reset);
+	const reportCard = useBulletinStore((state) => state.reportCard);
 	const reduceMotion = useReducedMotion();
 	const { equippedMeshNames } = useEquippedMeshNames();
 	const [dance, setDance] = useState<DuelDance | null>(null);
@@ -58,7 +61,7 @@ const OcrPage: React.FC = () => {
 	}, [resetOcrWorkflow]);
 
 	// Étape affichée dans le fil : 1 type, 2 fichier, 3 envoi en cours ou choix de l'action
-	const current = step === "select_type" ? 0 : isLoading || isModalOpen ? 2 : 1;
+	const current = step === "select_type" ? 0 : step === "completed" || isLoading || isModalOpen ? 2 : 1;
 
 	return (
 		<ScreenLayout>
@@ -126,6 +129,11 @@ const OcrPage: React.FC = () => {
 							onClose={closeModal}
 						/>
 					</>
+				)}
+
+				{/* ─── Étape 3 (bulletin) : l'analyse de Milo ─── */}
+				{step === "completed" && selectedType === "bulletin" && reportCard && (
+					<BulletinResult subjects={reportCard} onImportAnother={handleBack} />
 				)}
 
 				{/* ─── Erreur globale ─── */}

@@ -23,7 +23,7 @@ export const OcrTypeSelector: React.FC<OcrTypeSelectorProps> = ({ onSelect }) =>
 				<h2 id="oi-type-title" className="oi-section__title">
 					Choisis ton <span className="oi-hl">document</span>
 				</h2>
-				<p className="oi-section__sub">PDF, JPG ou PNG, jusqu'à 10 Mo.</p>
+				<p className="oi-section__sub">PDF, JPG, PNG ou WebP, jusqu'à 10 Mo.</p>
 			</div>
 
 			<div className="oi-types">

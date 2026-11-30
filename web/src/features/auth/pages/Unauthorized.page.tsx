@@ -1,5 +1,5 @@
 import React from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { ShieldAlert } from "lucide-react";
 import { useUserStore } from "@shared/store/user/user.store";
 import { useAuthStore } from "@shared/store/auth/auth.store";
@@ -7,6 +7,7 @@ import { ROUTES } from "@shared/constants/routes";
 
 const UnauthorizedPage: React.FC = () => {
 	const navigate = useNavigate();
+	const location = useLocation();
 	const user = useUserStore((state) => state.user);
 	const logout = useAuthStore((state) => state.logout);
 
@@ -16,32 +17,31 @@ const UnauthorizedPage: React.FC = () => {
 		});
 	};
 
-	const ROLE_INFO: Record<string, { label: string; message: string }> = {
-		Enfant: {
-			label: "Élève",
-			message:
-				"Cette page est réservée aux parents, professeurs ou administrateurs.",
-		},
-		Parent: {
-			label: "Parent",
-			message:
-				"Cette page est réservée aux élèves, professeurs ou administrateurs.",
-		},
-		Prof: {
-			label: "Professeur",
-			message:
-				"Cette page est réservée aux élèves, parents ou administrateurs.",
-		},
-		Admin: {
-			label: "Administrateur",
-			message: "Vous n'avez pas l'autorisation d'accéder à cette page.",
-		},
+	const ROLE_LABEL: Record<string, string> = {
+		Enfant: "Élève",
+		Parent: "Parent",
+		Prof: "Professeur",
+		Admin: "Administrateur",
+	};
+	const ROLE_PLURAL: Record<string, string> = {
+		Enfant: "élèves",
+		Parent: "parents",
+		Prof: "professeurs",
+		Admin: "administrateurs",
 	};
 
-	const { label, message } = ROLE_INFO[user?.role ?? ""] ?? {
-		label: "Inconnu",
-		message: "Vous n'avez pas les permissions nécessaires.",
-	};
+	// Rôles autorisés, transmis par ProtectedRoute au moment du refus
+	const allowedRoles = (location.state as { allowedRoles?: string[] } | null)?.allowedRoles ?? [];
+	const allowedLabels = allowedRoles.map((role) => ROLE_PLURAL[role]).filter(Boolean);
+	const message = allowedLabels.length
+		? `Cette page est réservée aux ${
+				allowedLabels.length > 1
+					? `${allowedLabels.slice(0, -1).join(", ")} et ${allowedLabels[allowedLabels.length - 1]}`
+					: allowedLabels[0]
+			}.`
+		: "Vous n'avez pas l'autorisation d'accéder à cette page.";
+	const label = ROLE_LABEL[user?.role ?? ""] ?? "Inconnu";
+	const homeRoute = user?.role === "Parent" ? ROUTES.PARENT.DASHBOARD : ROUTES.HOME;
 
 	return (
 		<div
@@ -156,10 +156,25 @@ const UnauthorizedPage: React.FC = () => {
 							(e.currentTarget.style.backgroundColor = "var(--milo-relief)")
 						}
 						onMouseLeave={(e) =>
-							(e.currentTarget.style.backgroundColor = "var(--milo-relief)")
+							(e.currentTarget.style.backgroundColor = "var(--milo-orange)")
 						}
 					>
-						🔓 Se déconnecter et changer de compte
+						Se déconnecter et changer de compte
+					</button>
+					<button
+						onClick={() => navigate(homeRoute, { replace: true })}
+						style={{
+							backgroundColor: "white",
+							color: "var(--milo-encre)",
+							padding: "0.75rem 1.5rem",
+							borderRadius: "0.5rem",
+							border: "2px solid var(--line)",
+							fontSize: "1rem",
+							fontWeight: "500",
+							cursor: "pointer",
+						}}
+					>
+						Retour à mon espace
 					</button>
 				</div>
 			</div>

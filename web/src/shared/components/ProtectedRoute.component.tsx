@@ -33,7 +33,8 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
 
 	if (allowedRoles && allowedRoles.length > 0 && user) {
 		if (!allowedRoles.includes(user.role as UserRole)) {
-			return <Navigate to={redirectTo} replace />;
+			// La page de refus dit quels rôles ont accès, plutôt que de le deviner
+			return <Navigate to={redirectTo} state={{ from: location, allowedRoles }} replace />;
 		}
 	}
 

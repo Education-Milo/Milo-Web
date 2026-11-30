@@ -95,11 +95,11 @@ export const useOcrWorkflow = () => {
 		if (!store.selectedFile || !store.selectedType) return;
 
 		if (store.selectedType === "bulletin") {
-			// Bulletin : pas de modal, envoi direct
+			// Bulletin : pas de modal, envoi direct, puis l'analyse s'affiche sur la page
 			reportCardMutation.mutate(store.selectedFile, {
 				onSuccess: (response) => {
-					setReportCard(normalizeReportCard(response.reply));
-					navigate(ROUTES.HOME);
+					setReportCard(normalizeReportCard(response.reply ?? []));
+					store.setStep("completed");
 				},
 			});
 			return;
@@ -107,7 +107,7 @@ export const useOcrWorkflow = () => {
 
 		// Cours ou Exercice : ouvrir la modal de choix
 		store.openModal();
-	}, [store, reportCardMutation, navigate, setReportCard]);
+	}, [store, reportCardMutation, setReportCard]);
 
 	// ─── Confirmation de l'action depuis la modal ────────────────────────────────
 

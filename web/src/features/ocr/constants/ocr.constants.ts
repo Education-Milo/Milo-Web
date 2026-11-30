@@ -20,14 +20,14 @@ export const OCR_DOCUMENT_OPTIONS: OcrDocumentOption[] = [
 		label: "Cours",
 		description: "Importe un cours pour générer un QCM ou discuter avec Milo",
 		icon: "📚",
-		acceptedFormats: [".pdf", ".jpg", ".jpeg", ".png"],
+		acceptedFormats: [".pdf", ".jpg", ".jpeg", ".png", ".webp"],
 	},
 	{
 		type: "bulletin",
 		label: "Bulletin",
 		description: "Analyse ton bulletin scolaire automatiquement",
 		icon: "📋",
-		acceptedFormats: [".pdf", ".jpg", ".jpeg", ".png"],
+		acceptedFormats: [".pdf", ".jpg", ".jpeg", ".png", ".webp"],
 	},
 	{
 		type: "exercice",
@@ -35,7 +35,7 @@ export const OCR_DOCUMENT_OPTIONS: OcrDocumentOption[] = [
 		description:
 			"Importe un exercice pour en générer un similaire ou discuter avec Milo",
 		icon: "✏️",
-		acceptedFormats: [".pdf", ".jpg", ".jpeg", ".png"],
+		acceptedFormats: [".pdf", ".jpg", ".jpeg", ".png", ".webp"],
 	},
 ];
 
@@ -75,6 +75,6 @@ export const OCR_ACTIONS_BY_TYPE: Record<
 	],
 };
 
-export const ACCEPTED_FILE_FORMATS = ".pdf,.jpg,.jpeg,.png";
+export const ACCEPTED_FILE_FORMATS = ".pdf,.jpg,.jpeg,.png,.webp";
 export const MAX_FILE_SIZE_MB = 10;
 export const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;

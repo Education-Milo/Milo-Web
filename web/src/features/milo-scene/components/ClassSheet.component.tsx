@@ -33,6 +33,11 @@ const ClassSheet: React.FC<ClassSheetProps> = ({
 	const titleId = useId();
 	const panelRef = useRef<HTMLDivElement>(null);
 	const returnFocusRef = useRef<HTMLElement | null>(null);
+	// onClose arrive souvent en fonction fléchée : la garder dans une ref évite
+	// de relancer l'effet (et de faire sauter le focus) à chaque rendu du parent,
+	// ce qui faisait rater des appuis sur Échap pendant que la classe s'animait.
+	const onCloseRef = useRef(onClose);
+	onCloseRef.current = onClose;
 
 	useEffect(() => {
 		if (!isOpen) return;
@@ -49,8 +54,9 @@ const ClassSheet: React.FC<ClassSheetProps> = ({
 
 		const onKey = (event: KeyboardEvent) => {
 			if (event.key === "Escape") {
+				event.preventDefault();
 				event.stopPropagation();
-				onClose();
+				onCloseRef.current();
 				return;
 			}
 			if (event.key !== "Tab" || !panelRef.current) return;
@@ -72,7 +78,7 @@ const ClassSheet: React.FC<ClassSheetProps> = ({
 			window.removeEventListener("keydown", onKey, true);
 			returnFocusRef.current?.focus?.();
 		};
-	}, [isOpen, onClose]);
+	}, [isOpen]);
 
 	const panelMotion =
 		variant === "side"
@@ -92,8 +98,9 @@ const ClassSheet: React.FC<ClassSheetProps> = ({
 					animate={{ opacity: 1 }}
 					exit={{ opacity: 0 }}
 					transition={{ duration: 0.2 }}
-					onMouseDown={(e) => {
-						if (e.target === e.currentTarget) onClose();
+					onPointerDown={(e) => {
+						// Tout clic hors du panneau ferme (fond, marges de la fenêtre centrée)
+						if (!panelRef.current?.contains(e.target as Node)) onClose();
 					}}
 				>
 					<motion.div

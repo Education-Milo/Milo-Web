@@ -10,6 +10,7 @@ import {
 	OCR_TYPE_ICON,
 } from "@features/ocr/constants/ocr.constants";
 import Emoji3D from "@features/landing/ui/Emoji3D.component";
+import { isPdfFile, pdfToImage } from "@features/ocr/utils/pdfToImage";
 import "@features/ocr/styles/OcrImport.css";
 
 interface OcrFileUploaderProps {
@@ -41,11 +42,12 @@ export const OcrFileUploader: React.FC<OcrFileUploaderProps> = ({
 	const reduceMotion = useReducedMotion();
 	const [isDragging, setIsDragging] = useState(false);
 	const [fileError, setFileError] = useState<string | null>(null);
+	const [isConverting, setIsConverting] = useState(false);
 
 	const docOption = OCR_DOCUMENT_OPTIONS.find((o) => o.type === documentType);
 
 	const validateAndSetFile = useCallback(
-		(file: File) => {
+		async (file: File) => {
 			setFileError(null);
 
 			if (file.size > MAX_FILE_SIZE_BYTES) {
@@ -56,7 +58,26 @@ export const OcrFileUploader: React.FC<OcrFileUploaderProps> = ({
 			const accepted = ACCEPTED_FILE_FORMATS.split(",").map((f) => f.trim().replace(".", ""));
 			const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
 			if (!accepted.includes(ext)) {
-				setFileError("Ce format n'est pas pris en charge. Essaie un PDF, un JPG ou un PNG.");
+				setFileError("Ce format n'est pas pris en charge. Essaie un PDF, un JPG, un PNG ou un WebP.");
+				return;
+			}
+
+			// Le serveur ne lit que des images : un PDF est converti avant l'envoi
+			if (isPdfFile(file)) {
+				setIsConverting(true);
+				try {
+					const image = await pdfToImage(file);
+					if (image.size > MAX_FILE_SIZE_BYTES) {
+						setFileError(`Ce PDF donne une image trop lourde : ${MAX_FILE_SIZE_MB} Mo maximum. Essaie une photo de la page.`);
+						return;
+					}
+					onFileChange(image);
+				} catch (error) {
+					console.error("Conversion du PDF impossible :", error);
+					setFileError("Milo n'arrive pas à lire ce PDF. Essaie une photo ou une capture de la page.");
+				} finally {
+					setIsConverting(false);
+				}
 				return;
 			}
 
@@ -75,11 +96,11 @@ export const OcrFileUploader: React.FC<OcrFileUploaderProps> = ({
 		e.preventDefault();
 		setIsDragging(false);
 		const file = e.dataTransfer.files[0];
-		if (file) validateAndSetFile(file);
+		if (file && !isConverting) void validateAndSetFile(file);
 	};
 	const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
 		const file = e.target.files?.[0];
-		if (file) validateAndSetFile(file);
+		if (file) void validateAndSetFile(file);
 		// réinitialise l'input pour pouvoir re-sélectionner le même fichier
 		e.target.value = "";
 	};
@@ -142,13 +163,26 @@ export const OcrFileUploader: React.FC<OcrFileUploaderProps> = ({
 					>
 						<Emoji3D name={isDragging ? "party_popper" : "card_index_dividers"} />
 					</motion.span>
-					<p className="oi-drop__text">{isDragging ? "Lâche-le ici !" : "Glisse ton fichier ici"}</p>
+					<p className="oi-drop__text">
+						{isConverting ? "Milo prépare ton PDF…" : isDragging ? "Lâche-le ici !" : "Glisse ton fichier ici"}
+					</p>
 					<span className="oi-drop__or">ou</span>
-					<button type="button" className="oi-btn oi-btn--primary" onClick={() => inputRef.current?.click()}>
-						<FileText size={20} strokeWidth={2.4} aria-hidden="true" />
+					<button
+						type="button"
+						className="oi-btn oi-btn--primary"
+						onClick={() => inputRef.current?.click()}
+						disabled={isConverting}
+					>
+						{isConverting ? (
+							<span className="oi-spinner" aria-hidden="true" />
+						) : (
+							<FileText size={20} strokeWidth={2.4} aria-hidden="true" />
+						)}
 						Choisir un fichier
 					</button>
-					<p className="oi-drop__formats">PDF, JPG ou PNG · {MAX_FILE_SIZE_MB} Mo maximum</p>
+					<p className="oi-drop__formats">
+						PDF (3 premières pages), JPG, PNG ou WebP · {MAX_FILE_SIZE_MB} Mo maximum
+					</p>
 				</div>
 			) : (
 				<div className="oi-preview">

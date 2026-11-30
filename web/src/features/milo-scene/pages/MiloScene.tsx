@@ -303,8 +303,8 @@ const MiloScene: React.FC = () => {
 	);
 	const closeSheet = useCallback(() => setIsEditing(false), []);
 
-	const sendSheet = () => {
-		const text = draft.trim();
+	const sendSheet = (typed?: string) => {
+		const text = (typed ?? draft).trim();
 		if (!text || scene.isMiloBusy) return;
 		if (sheetMode.kind === "exercise") {
 			void scene.answerExercise(sheetMode.messageId, sheetMode.statement, text);

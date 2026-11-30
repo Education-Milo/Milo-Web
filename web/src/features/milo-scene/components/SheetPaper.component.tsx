@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ArrowDown, MousePointerClick, SendHorizontal } from "lucide-react";
 import type { OpenQuestionInputMode } from "@features/milo-scene/hooks/useMiloScene";
 
@@ -12,7 +12,8 @@ interface SheetPaperProps {
 	mode: SheetMode;
 	value: string;
 	onChange: (value: string) => void;
-	onSend: () => void;
+	/** Reçoit le texte tapé : le `value` du parent peut avoir un rendu de retard */
+	onSend: (text: string) => void;
 	onClose: () => void;
 	maxLength: number;
 	/** Milo répond encore à la demande précédente */
@@ -53,6 +54,25 @@ const SheetPaper: React.FC<SheetPaperProps> = ({
 	const inputRef = useRef<HTMLTextAreaElement>(null);
 	const idleRef = useRef<HTMLButtonElement>(null);
 	const wasEditing = useRef(false);
+
+	// La feuille est rendue par <Html> de drei, dans une racine React à part :
+	// un champ contrôlé par l'état du parent y est remis à l'ancienne valeur à
+	// chaque frappe (seule la dernière lettre restait). Le texte vit donc ici,
+	// comme pour le post-it, et le parent est tenu au courant. Une valeur
+	// différente venue du parent (feuille vidée après l'envoi, nouvelle leçon)
+	// remplace le texte local.
+	const [text, setText] = useState(value);
+	const lastSynced = useRef(value);
+	useEffect(() => {
+		if (value === lastSynced.current) return;
+		lastSynced.current = value;
+		setText(value);
+	}, [value]);
+	const handleChange = (next: string) => {
+		lastSynced.current = next;
+		setText(next);
+		onChange(next);
+	};
 
 	// Feuille reposée (Échap, « Reposer ») : le focus revient sur la feuille
 	// au repos plutôt que sur <body>. Après « Envoyer », la réponse de Milo
@@ -119,15 +139,15 @@ const SheetPaper: React.FC<SheetPaperProps> = ({
 					? "Sur quoi bloques-tu ?"
 					: "Écris ta réponse ici…"
 				: "Écris ta question ici…";
-	const canSend = Boolean(value.trim()) && !busy;
-	const showCounter = value.length >= maxLength * COUNTER_THRESHOLD;
+	const canSend = Boolean(text.trim()) && !busy;
+	const showCounter = text.length >= maxLength * COUNTER_THRESHOLD;
 
 	return (
 		<form
 			className="cls-paper-form"
 			onSubmit={(e) => {
 				e.preventDefault();
-				if (canSend) onSend();
+				if (canSend) onSend(text);
 			}}
 			onKeyDown={(e) => {
 				if (e.key === "Escape") {
@@ -182,13 +202,13 @@ const SheetPaper: React.FC<SheetPaperProps> = ({
 				id="cls-paper-input"
 				ref={inputRef}
 				className="cls-paper-input"
-				value={value}
+				value={text}
 				placeholder={placeholder}
-				onChange={(e) => onChange(e.target.value)}
+				onChange={(e) => handleChange(e.target.value)}
 				onKeyDown={(e) => {
 					if (e.key === "Enter" && !e.shiftKey) {
 						e.preventDefault();
-						if (canSend) onSend();
+						if (canSend) onSend(text);
 					}
 				}}
 				maxLength={maxLength}
@@ -210,8 +230,8 @@ const SheetPaper: React.FC<SheetPaperProps> = ({
 					<span />
 				)}
 				{showCounter && (
-					<span className={`cls-paper-count${value.length >= maxLength ? " is-full" : ""}`} aria-live="polite">
-						{value.length} / {maxLength}
+					<span className={`cls-paper-count${text.length >= maxLength ? " is-full" : ""}`} aria-live="polite">
+						{text.length} / {maxLength}
 					</span>
 				)}
 				<button type="submit" className="cls-btn cls-btn--primary cls-btn--sm" disabled={!canSend}>

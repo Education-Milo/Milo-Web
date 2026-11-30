@@ -4,6 +4,8 @@
 /// pièges), puis chaque phrase devient une zone survolable, avec un index
 /// global qui sert aussi à la lecture à voix haute.
 
+import { mathToText } from "@features/milo-scene/utils/mathText";
+
 export type BoardBlockKind = "paragraph" | "bullet" | "heading" | "spacer";
 
 /** Encadré pédagogique dessiné à la craie autour de quelques lignes */
@@ -100,7 +102,8 @@ export const parseBoardText = (text: string): BoardNode[] => {
 		openBox = null;
 	};
 
-	for (const rawLine of text.split("\n")) {
+	// Formules LaTeX de l'IA réécrites en texte lisible avant la mise en forme
+	for (const rawLine of mathToText(text).split("\n")) {
 		if (!rawLine.trim()) {
 			closeBox();
 			const last = nodes[nodes.length - 1];
@@ -166,7 +169,7 @@ export const flattenSentences = (nodes: BoardNode[]): BoardSentence[] =>
 	nodes.flatMap((node) => (node.kind === "box" ? node.blocks.flatMap((b) => b.sentences) : node.sentences));
 
 /** Texte lisible d'une phrase : sans marqueurs Markdown. */
-export const plainText = (text: string) => text.replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").trim();
+export const plainText = (text: string) => mathToText(text).replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").trim();
 
 export type InlineKind = "text" | "strong" | "term" | "num";
 
@@ -209,7 +212,8 @@ const highlightAuto = (text: string, isQuestion: boolean): InlineChunk[] => {
  * Découpe en morceaux colorés : le gras Markdown (`**mot**`, les mots clés
  * du cours), les mots définis et les nombres.
  */
-export const parseInline = (text: string): InlineChunk[] => {
+export const parseInline = (raw: string): InlineChunk[] => {
+	const text = mathToText(raw);
 	const isQuestion = text.trim().endsWith("?");
 	return text
 		.split(/(\*\*[^*]+\*\*)/)
