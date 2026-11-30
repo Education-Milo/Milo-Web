@@ -180,6 +180,10 @@ export default function useForgotPassword() {
       setPasswordError('Le mot de passe est trop long.');
       return;
     }
+    if (!/\p{L}/u.test(newPassword) || !/\d/.test(newPassword)) {
+      setPasswordError('Le mot de passe doit contenir au moins une lettre et un chiffre.');
+      return;
+    }
     if (newPassword !== confirmPassword) {
       setPasswordError('Les deux mots de passe ne sont pas identiques.');
       return;

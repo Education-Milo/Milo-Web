@@ -98,6 +98,7 @@ const ExerciseResultScreen: React.FC = () => {
 
         setReward(result);
         if (!result.duplicate) {
+          if (result.xp_earned) showToast(`+${result.xp_earned} XP pour tes bonnes réponses`, 'success');
           result.missions_completed.forEach((mission) => {
             showToast(
               `Mission terminée : ${mission.title} +${mission.reward_xp} XP +${mission.reward_coins} coins`,

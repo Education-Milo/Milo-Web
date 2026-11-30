@@ -27,6 +27,7 @@ export const ROUTES = {
 	MISSIONS: "/missions",
 	STATS: "/stats",
 	DUELS: "/duels",
+	LEADERBOARD: "/leaderboard",
 	OCR: "/ocr",
 	/** Ex-« Mon Milo » : tenue, roue de duel et centres d'intérêt (/mon-milo y redirige) */
 	PERSONALIZATION: "/personnalisation",

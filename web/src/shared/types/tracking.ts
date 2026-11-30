@@ -23,6 +23,8 @@ export interface PerformanceResponse {
   duplicate: boolean;
   missions_completed: DailyMission[];
   streak: number;
+  /** XP gagnée par les bonnes réponses (0 au-delà du plafond du jour) */
+  xp_earned?: number;
 }
 
 export type ActivityType =

@@ -17,6 +17,8 @@ const isClassType = (value: string): value is ClassType =>
 
 /** Politique du back : 8 caractères minimum, 72 octets UTF-8 maximum (bcrypt). */
 const PASSWORD_MIN_CHARS = 8;
+/** Même borne que le back (MAX_NAME_CHARS) */
+const NAME_MAX_CHARS = 50;
 const PASSWORD_MAX_BYTES = 72;
 const utf8Length = (value: string) => new TextEncoder().encode(value).length;
 
@@ -80,10 +82,14 @@ export const useRegisterForm = () => {
 
 		if (!formData.last_name.trim()) {
 			newErrors.last_name = "Le nom est requis";
+		} else if (formData.last_name.trim().length > NAME_MAX_CHARS) {
+			newErrors.last_name = `Le nom ne doit pas dépasser ${NAME_MAX_CHARS} caractères`;
 		}
 
 		if (!formData.first_name.trim()) {
 			newErrors.first_name = "Le prénom est requis";
+		} else if (formData.first_name.trim().length > NAME_MAX_CHARS) {
+			newErrors.first_name = `Le prénom ne doit pas dépasser ${NAME_MAX_CHARS} caractères`;
 		}
 
 		if (!formData.email.trim()) {
@@ -96,6 +102,8 @@ export const useRegisterForm = () => {
 			newErrors.password = "Le mot de passe est requis";
 		} else if (formData.password.length < PASSWORD_MIN_CHARS) {
 			newErrors.password = `Le mot de passe doit contenir au moins ${PASSWORD_MIN_CHARS} caractères`;
+		} else if (!/\p{L}/u.test(formData.password) || !/\d/.test(formData.password)) {
+			newErrors.password = "Le mot de passe doit contenir au moins une lettre et un chiffre";
 		} else if (utf8Length(formData.password) > PASSWORD_MAX_BYTES) {
 			// Octets et non caractères : accents et emojis comptent double ou plus
 			newErrors.password = "Le mot de passe est trop long";

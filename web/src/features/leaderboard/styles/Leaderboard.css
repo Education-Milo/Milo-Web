@@ -1,0 +1,70 @@
+/* Classement entre amis : cartes blanches et accents de la charte (brand.css) */
+.lb {
+	display: grid;
+	gap: 24px;
+	max-width: 860px;
+	margin: 0 auto;
+	padding: clamp(18px, 2.6vw, 32px) clamp(16px, 3vw, 36px) 64px;
+	font-family: var(--f-text);
+	color: var(--text);
+}
+.lb-hero {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 18px;
+	padding: 24px 26px;
+	border: 2px solid var(--line);
+	border-radius: 32px;
+	background: var(--surface);
+	box-shadow: var(--shadow);
+}
+.lb-title { margin: 0; font-family: var(--f-display); font-weight: 400; font-size: clamp(1.8rem, 3vw, 2.4rem); line-height: 1.05; }
+.lb-hl { color: var(--milo-orange); }
+.lb-lead { margin: 6px 0 0; color: var(--text-2); max-width: 46ch; }
+.lb-me { display: grid; justify-items: center; gap: 2px; min-width: 120px; padding: 12px 18px; border-radius: 24px; background: var(--pompon-bg); }
+.lb-me__rank { font-family: var(--f-display); font-size: 2.4rem; line-height: 1; color: var(--milo-braise); }
+.lb-me__label { font-size: 0.9375rem; font-weight: 600; color: var(--text-2); text-align: center; }
+
+.lb-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.lb-row {
+	display: grid;
+	grid-template-columns: 56px minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 14px;
+	padding: 12px 20px;
+	border: 2px solid var(--line);
+	border-radius: 22px;
+	background: var(--surface);
+}
+.lb-row.is-podium { background: var(--surface-2); }
+.lb-row.is-me { border-color: var(--milo-orange); box-shadow: 0 0 0 3px rgba(255, 84, 29, 0.15); }
+.lb-row__rank { font-family: var(--f-display); font-size: 1.5rem; text-align: center; }
+.lb-row__name { display: grid; min-width: 0; }
+.lb-row__name b,
+.lb-row__name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-row__name small { color: var(--text-3); font-size: 0.875rem; }
+.lb-row__xp { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--milo-braise); }
+.lb-row__xp small { font-weight: 600; color: var(--text-2); }
+
+.lb-state { margin: 0; padding: 16px; text-align: center; color: var(--text-2); }
+.lb-state--error { border-radius: 18px; background: var(--ko-bg); color: var(--ko); font-weight: 600; }
+.lb-empty { display: grid; justify-items: center; gap: 10px; padding: 24px; text-align: center; color: var(--text-2); }
+.lb-empty__icon { width: 64px; height: 64px; }
+.lb-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 46px;
+	padding: 0 20px;
+	border: 0;
+	border-radius: 999px;
+	background: var(--milo-action);
+	color: #fff;
+	font: inherit;
+	font-weight: 700;
+	cursor: pointer;
+	box-shadow: 0 4px 0 var(--milo-action-edge);
+}
+.lb-btn:focus-visible { outline: 3px solid var(--milo-vert); outline-offset: 3px; }

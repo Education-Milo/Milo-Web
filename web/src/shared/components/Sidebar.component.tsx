@@ -139,7 +139,7 @@ const Sidebar: React.FC<SidebarProps> = ({
 
 	const socialItems = [
 		{ label: "Amis", path: "/friends", icon: "👥", iconSrc: navIcon("friend"), disabled: false, hint: "Ajoute et retrouve tes amis" },
-		{ label: "Classements", path: "/leaderboard", icon: "🌟", iconSrc: navIcon("leaderboard"), disabled: true, hint: "Bientôt disponible" },
+		{ label: "Classements", path: "/leaderboard", icon: "🌟", iconSrc: navIcon("leaderboard"), disabled: false, hint: "Toi et tes amis, classés par XP" },
 	];
 
 	// Espace parent : icônes au trait plutôt que les icônes 3D de l'espace élève

@@ -11,7 +11,12 @@ import { showToast } from "@shared/store/toast/toast.store";
 import { useUserStore } from "@shared/store/user/user.store";
 import { ROUTES } from "@shared/constants/routes";
 import type { MonthlyBadge } from "@shared/types/missions";
-import { splitMissions, useDailyMissions, useRerollMission } from "@features/missions/store/missions.queries";
+import {
+	splitMissions,
+	useDailyMissions,
+	useMonthlyOverview,
+	useRerollMission,
+} from "@features/missions/store/missions.queries";
 import { useMissionsReset } from "@features/missions/hooks/useMissionsReset";
 import ProgressRing from "@features/missions/components/ProgressRing.component";
 import MissionCard from "@features/missions/components/MissionCard.component";
@@ -54,8 +59,9 @@ const MissionsScreen: React.FC = () => {
 	const [openBadge, setOpenBadge] = useState<MonthlyBadge | null>(null);
 	const [showAllBadges, setShowAllBadges] = useState(false);
 
-	const challenge = useMemo(() => getMonthlyChallenge(), []);
-	const badges = useMemo(() => getMonthlyBadges(), []);
+	const { data: monthly } = useMonthlyOverview();
+	const challenge = useMemo(() => getMonthlyChallenge(monthly), [monthly]);
+	const badges = useMemo(() => getMonthlyBadges(monthly), [monthly]);
 	const monthIndex = new Date().getMonth();
 	const year = new Date().getFullYear();
 	const earned = badges.filter((b) => b.status === "earned").length;

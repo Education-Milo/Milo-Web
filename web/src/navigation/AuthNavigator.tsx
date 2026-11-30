@@ -28,6 +28,7 @@ const ExerciseScreen = lazy(() => import("@features/exercices/pages/Exercise.pag
 const MyMiloPage = lazy(() => import("@features/my-milo/pages/MyMilo.page"));
 const BoutiquePage = lazy(() => import("@features/milo-shop/pages/MiloShop.page"));
 const FriendsPage = lazy(() => import("@features/friends/pages/Friends.page"));
+const LeaderboardPage = lazy(() => import("@features/leaderboard/pages/Leaderboard.page"));
 const AdminPage = lazy(() => import("@features/admin/pages/Admin.page"));
 const OcrPage = lazy(() => import("@features/ocr/pages/OcrPage"));
 const GeneratedExercisePage = lazy(() => import("@features/ocr/pages/GeneratedExercisePage"));
@@ -134,6 +135,15 @@ const AuthNavigator: React.FC = () => {
 					element={
 						<ProtectedRoute allowedRoles={PLAYER_ROLES}>
 							<HomeScreen />
+						</ProtectedRoute>
+					}
+				/>
+
+				<Route
+					path={ROUTES.LEADERBOARD}
+					element={
+						<ProtectedRoute allowedRoles={PLAYER_ROLES}>
+							<LeaderboardPage />
 						</ProtectedRoute>
 					}
 				/>

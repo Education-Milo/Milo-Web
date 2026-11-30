@@ -58,4 +58,6 @@ export interface ChangePasswordPayload {
 export const MAX_PROFILES_PER_ACCOUNT = 5;
 export const PIN_LENGTH = 4;
 export const PASSWORD_MIN_CHARS = 8;
+/** Même règle que le back : au moins une lettre et un chiffre */
+export const hasLetterAndDigit = (value: string) => /\p{L}/u.test(value) && /\d/.test(value);
 export const PASSWORD_MAX_BYTES = 72;

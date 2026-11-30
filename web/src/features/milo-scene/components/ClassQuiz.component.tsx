@@ -147,6 +147,7 @@ const ClassQuiz: React.FC<ClassQuizProps> = ({ lessonId, lessonTitle, onClose, o
 			.then((result) => {
 				if (result.duplicate) return;
 				setRewardStreak(result.streak);
+				if (result.xp_earned) showToast(`+${result.xp_earned} XP pour tes bonnes réponses`, "success");
 				result.missions_completed.forEach((mission) => {
 					showToast(
 						`Mission terminée : ${mission.title} +${mission.reward_xp} XP +${mission.reward_coins} coins`,

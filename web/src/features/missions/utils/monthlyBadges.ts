@@ -1,4 +1,7 @@
-import type { MonthlyBadge, MonthlyChallenge } from "@shared/types/missions";
+import type { MonthlyBadge, MonthlyChallenge, MonthlyOverviewResponse } from "@shared/types/missions";
+
+/** Objectif affiché tant que la réponse du back n'est pas arrivée (même valeur que MONTHLY_TARGET) */
+const DEFAULT_MONTHLY_TARGET = 35;
 
 export const MONTH_NAMES = [
 	"Janvier",
@@ -39,31 +42,29 @@ export const BADGE_STORIES = [
 	"Bonnet rouge et cadeau : joyeux Noël !",
 ];
 
-/**
- * Défi du mois. Le back ne renvoie pas encore la progression mensuelle :
- * valeurs d'illustration, comme sur l'ancienne page.
- */
-export const getMonthlyChallenge = (today = new Date()): MonthlyChallenge => {
+/** Défi du mois, d'après GET /missions/monthly (0 tant que la réponse n'est pas arrivée). */
+export const getMonthlyChallenge = (overview?: MonthlyOverviewResponse, today = new Date()): MonthlyChallenge => {
 	const monthIndex = today.getMonth();
 	const lastDay = new Date(today.getFullYear(), monthIndex + 1, 0).getDate();
 	return {
 		title: `L'aventure ${monthWithPreposition(monthIndex)}`,
-		daysLeft: lastDay - today.getDate(),
-		questsCurrent: 4,
-		questsTotal: 35,
+		daysLeft: overview?.days_left ?? lastDay - today.getDate(),
+		questsCurrent: overview?.completed ?? 0,
+		questsTotal: overview?.target ?? DEFAULT_MONTHLY_TARGET,
 	};
 };
 
 /**
- * Collection de l'année. Pas encore d'historique côté back : les mois
- * passés alternent « obtenu » / « manqué » pour montrer les deux états.
+ * Collection de l'année. Sans réponse du back, seul le mois en cours est
+ * « en cours » et les autres restent verrouillés : aucun badge n'est montré
+ * comme obtenu sans l'avoir été.
  */
-export const getMonthlyBadges = (today = new Date()): MonthlyBadge[] => {
-	const year = today.getFullYear();
-	const current = today.getMonth();
+export const getMonthlyBadges = (overview?: MonthlyOverviewResponse, today = new Date()): MonthlyBadge[] => {
+	const year = overview?.year ?? today.getFullYear();
+	const current = (overview?.month ?? today.getMonth() + 1) - 1;
 	return MONTH_NAMES.map((month, monthIndex) => {
 		const status: MonthlyBadge["status"] =
-			monthIndex < current ? (monthIndex % 2 === 0 ? "earned" : "missed") : monthIndex === current ? "in-progress" : "locked";
+			overview?.months[monthIndex]?.status ?? (monthIndex === current ? "in-progress" : "locked");
 		return {
 			id: `${String(year).slice(-2)}-${String(monthIndex + 1).padStart(2, "0")}`,
 			month,

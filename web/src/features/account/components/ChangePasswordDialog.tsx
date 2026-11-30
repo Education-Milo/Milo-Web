@@ -3,7 +3,7 @@ import { AlertCircle, AlertTriangle, Check, Loader, Lock } from "lucide-react";
 import SecurityDialog from "@features/security/components/SecurityDialog";
 import { getSecurityErrorMessage } from "@features/security/utils/security.format";
 import { useChangePassword } from "@features/account/store/account.queries";
-import { PASSWORD_MAX_BYTES, PASSWORD_MIN_CHARS } from "@features/account/store/account.model";
+import { PASSWORD_MAX_BYTES, PASSWORD_MIN_CHARS, hasLetterAndDigit } from "@features/account/store/account.model";
 import { utf8Length } from "@features/account/utils/profile.format";
 import { showToast } from "@shared/store/toast/toast.store";
 import "@features/security/styles/Security.css";
@@ -23,9 +23,10 @@ const ChangePasswordDialog: React.FC<ChangePasswordDialogProps> = ({ onClose }) 
 
 	const checks = {
 		length: next.length >= PASSWORD_MIN_CHARS && utf8Length(next) <= PASSWORD_MAX_BYTES,
+		mix: hasLetterAndDigit(next),
 		match: next.length > 0 && next === confirm,
 	};
-	const canSubmit = Boolean(current) && checks.length && checks.match && !changePassword.isPending;
+	const canSubmit = Boolean(current) && checks.length && checks.mix && checks.match && !changePassword.isPending;
 
 	const handleSubmit = (e: React.FormEvent) => {
 		e.preventDefault();
@@ -90,6 +91,10 @@ const ChangePasswordDialog: React.FC<ChangePasswordDialogProps> = ({ onClose }) 
 						<li className={checks.length ? "is-ok" : ""}>
 							{checks.length ? <Check size={14} /> : <AlertCircle size={14} />}
 							Au moins {PASSWORD_MIN_CHARS} caractères
+						</li>
+						<li className={checks.mix ? "is-ok" : ""}>
+							{checks.mix ? <Check size={14} /> : <AlertCircle size={14} />}
+							Au moins une lettre et un chiffre
 						</li>
 						<li className={checks.match ? "is-ok" : ""}>
 							{checks.match ? <Check size={14} /> : <AlertCircle size={14} />}

@@ -45,3 +45,17 @@ export interface MonthlyBadge {
   imageUrl: string | null;
   status: 'earned' | 'missed' | 'in-progress' | 'locked';
 }
+
+/** GET /missions/monthly : défi du mois et badges de l'année */
+export interface MonthlyOverviewResponse {
+  year: number;
+  /** Mois en cours, 1 à 12 */
+  month: number;
+  /** Missions terminées ce mois-ci */
+  completed: number;
+  /** Missions à terminer dans le mois pour gagner son badge */
+  target: number;
+  days_left: number;
+  earned: number;
+  months: { month: number; completed: number; status: MonthlyBadge["status"] }[];
+}

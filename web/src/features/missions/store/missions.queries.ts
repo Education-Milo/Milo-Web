@@ -6,6 +6,7 @@ import { MISSIONS_QUERY_KEY } from "@shared/lib/serverActions";
 import type {
 	DailyMission,
 	DailyMissionsResponse,
+	MonthlyOverviewResponse,
 } from "@shared/types/missions";
 
 export const todayMissionsQueryKey = [...MISSIONS_QUERY_KEY, "today"] as const;
@@ -70,3 +71,16 @@ export const splitMissions = (missions: DailyMission[] = []) => ({
 	regular: missions.filter((mission) => !mission.is_bonus),
 	bonus: missions.find((mission) => mission.is_bonus) ?? null,
 });
+
+export const monthlyMissionsQueryKey = [...MISSIONS_QUERY_KEY, "monthly"] as const;
+
+/** Défi du mois et badges de l'année, recalculés par le back à partir des missions terminées. */
+export const useMonthlyOverview = () => {
+	const role = useUserStore((state) => state.user?.role);
+	return useQuery({
+		queryKey: monthlyMissionsQueryKey,
+		queryFn: async () => (await APIAxios.get<MonthlyOverviewResponse>(APIRoutes.GET_Missions_Monthly)).data,
+		enabled: canPlay(role),
+		staleTime: 60 * 1000,
+	});
+};
