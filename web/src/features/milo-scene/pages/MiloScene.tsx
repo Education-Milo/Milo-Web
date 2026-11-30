@@ -37,7 +37,9 @@ import ClassSheet from "@features/milo-scene/components/ClassSheet.component";
 import { useMiloScene } from "@features/milo-scene/hooks/useMiloScene";
 import { useSpeech } from "@features/milo-scene/hooks/useSpeech";
 import { useDayNight, type DayNightMode } from "@features/milo-scene/hooks/useDayNight";
-import { useMemoStore, type MemoItem } from "@features/milo-scene/store/memo.store";
+import type { MemoItem } from "@features/milo-scene/store/memo.store";
+import { showToast } from "@shared/store/toast/toast.store";
+import { toMemoItem, useMigrateLocalNotes, useNoteMutations, useNotes } from "@features/milo-scene/store/notes.queries";
 import { useMiloFreeChatStore, type MiloFreeChatSession } from "@features/milo-scene/store/freeChat.store";
 import { flattenSentences, parseBoardText, plainText } from "@features/milo-scene/utils/lessonText";
 import { useCourseStore } from "@features/courses/store/course.store";
@@ -153,18 +155,36 @@ const MiloScene: React.FC = () => {
 			? "Question ouverte"
 			: (lessonInfo?.chapter.title ?? subject?.title ?? "Salle de classe");
 
-	// ── Fiche de révision ──
-	const memoKey = hasLesson ? `lesson-${lessonId}` : "libre";
-	const memoItems = useMemoStore((state) => state.memos[memoKey]) ?? EMPTY_MEMOS;
-	const addMemo = useMemoStore((state) => state.add);
-	const removeMemo = useMemoStore((state) => state.remove);
+	// ── Fiche de révision : notes enregistrées sur le profil de l'élève ──
+	const notesScope = hasLesson ? (lessonId as number) : null;
+	useMigrateLocalNotes();
+	const { data: notesData } = useNotes(notesScope);
+	const noteMutations = useNoteMutations(notesScope);
+	// Le post-it affiche les plus récentes en haut : on lui donne l'ordre chronologique
+	const memoItems = useMemo(
+		() => (notesData ? [...notesData].reverse().map(toMemoItem) : EMPTY_MEMOS),
+		[notesData],
+	);
 	const [notesBump, setNotesBump] = useState(0);
 	/// Colle une note sur le post-it ; le post-it fait un bond sur le bureau
-	const saveNote = (text: string, source: string) => {
-		if (memoItems.some((m) => m.text === text)) return;
-		addMemo(memoKey, { text, source });
+	const saveNote = (rawText: string, source: string) => {
+		const text = rawText.trim();
+		if (!text || memoItems.some((m) => m.text === text)) return;
+		noteMutations.add.mutate(
+			{ text, source, lesson_id: notesScope, lesson_title: hasLesson ? lessonTitle : undefined },
+			{ onError: () => showToast("Impossible d'enregistrer la note pour le moment.", "error") },
+		);
 		setNotesBump((n) => n + 1);
 	};
+	const editNote = (id: string, text: string) =>
+		noteMutations.update.mutate(
+			{ id: Number(id), text },
+			{ onError: () => showToast("Impossible de modifier la note pour le moment.", "error") },
+		);
+	const deleteNote = (id: string) =>
+		noteMutations.remove.mutate(Number(id), {
+			onError: () => showToast("Impossible de supprimer la note pour le moment.", "error"),
+		});
 	const savedTexts = useMemo(() => new Set(memoItems.map((m) => m.text)), [memoItems]);
 
 	// ── État de l'interface ──
@@ -766,7 +786,8 @@ const MiloScene: React.FC = () => {
 			lessonTitle={lessonTitle}
 			items={memoItems}
 			onAdd={(text) => saveNote(text, "Mes propres notes")}
-			onRemove={(id) => removeMemo(memoKey, id)}
+			onRemove={deleteNote}
+			onEdit={editNote}
 			onRevise={() => {
 				setNotesOpen(false);
 				setBoardMode("lesson");

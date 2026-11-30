@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, Check, Copy, MousePointerClick, Plus, X } from "lucide-react";
+import { ArrowDown, Check, Copy, MousePointerClick, Pencil, Plus, X } from "lucide-react";
 import type { MemoItem } from "@features/milo-scene/store/memo.store";
 import { plainText } from "@features/milo-scene/utils/lessonText";
 
@@ -9,6 +9,8 @@ interface NotesPostItProps {
 	items: MemoItem[];
 	onAdd: (text: string) => void;
 	onRemove: (id: string) => void;
+	/** Modifie le texte d'une note */
+	onEdit: (id: string, text: string) => void;
 	onRevise: () => void;
 	onClose: () => void;
 	/** Milo répond encore : on attend avant de lui demander de réviser */
@@ -18,6 +20,18 @@ interface NotesPostItProps {
 }
 
 const NOTE_MAX = 300;
+/** Une note issue d'une explication de Milo peut être plus longue (même borne que le back) */
+const EDIT_MAX = 2000;
+
+const formatNoteDate = (timestamp: number) => {
+	const date = new Date(timestamp);
+	if (Number.isNaN(date.getTime())) return "";
+	const today = new Date();
+	const sameDay = date.toDateString() === today.toDateString();
+	return sameDay
+		? `aujourd'hui, ${date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`
+		: date.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: date.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+};
 
 /// Le post-it « Mes notes » du bureau : les passages que l'élève garde pour
 /// réviser (phrases du tableau, explications de Milo, ses propres notes).
@@ -29,6 +43,7 @@ const NotesPostIt: React.FC<NotesPostItProps> = ({
 	items,
 	onAdd,
 	onRemove,
+	onEdit,
 	onRevise,
 	onClose,
 	busy,
@@ -37,6 +52,26 @@ const NotesPostIt: React.FC<NotesPostItProps> = ({
 	const [draft, setDraft] = useState("");
 	const [copied, setCopied] = useState(false);
 	const listRef = useRef<HTMLUListElement>(null);
+	/// Note en cours de modification, et son texte
+	const [editingId, setEditingId] = useState<string | null>(null);
+	const [editDraft, setEditDraft] = useState("");
+	/// Note dont la suppression attend confirmation
+	const [confirmId, setConfirmId] = useState<string | null>(null);
+
+	const startEdit = (item: MemoItem) => {
+		setConfirmId(null);
+		setEditingId(item.id);
+		setEditDraft(plainText(item.text));
+	};
+	const cancelEdit = () => {
+		setEditingId(null);
+		setEditDraft("");
+	};
+	const saveEdit = (item: MemoItem) => {
+		const text = editDraft.trim();
+		if (text && text !== plainText(item.text)) onEdit(item.id, text.slice(0, EDIT_MAX));
+		cancelEdit();
+	};
 
 	// Les plus récentes en haut : une nouvelle note apparaît tout de suite,
 	// on fait défiler vers le bas pour relire les plus anciennes
@@ -117,16 +152,98 @@ const NotesPostIt: React.FC<NotesPostItProps> = ({
 					{ordered.map((item) => (
 						<li key={item.id} className="cls-postit-note">
 							<span className="cls-postit-note-src">{item.source}</span>
-							<p>{plainText(item.text)}</p>
-							<button
-								type="button"
-								className="cls-postit-remove"
-								onClick={() => onRemove(item.id)}
-								aria-label="Retirer cette note"
-								title="Retirer cette note"
-							>
-								<X size={14} />
-							</button>
+							<span className="cls-postit-note-date">
+								{formatNoteDate(item.savedAt)}
+								{item.editedAt ? " · modifiée" : ""}
+							</span>
+
+							{editingId === item.id ? (
+								<form
+									className="cls-postit-edit"
+									onSubmit={(e) => {
+										e.preventDefault();
+										saveEdit(item);
+									}}
+								>
+									<label htmlFor={`cls-postit-edit-${item.id}`} className="cls-sr-only">
+										Modifier la note
+									</label>
+									<textarea
+										id={`cls-postit-edit-${item.id}`}
+										value={editDraft}
+										onChange={(e) => setEditDraft(e.target.value)}
+										maxLength={EDIT_MAX}
+										rows={3}
+										autoFocus
+										onKeyDown={(e) => {
+											// Échap annule la modification sans reposer le post-it
+											if (e.key === "Escape") {
+												e.preventDefault();
+												e.stopPropagation();
+												cancelEdit();
+											} else if (e.key === "Enter" && !e.shiftKey) {
+												e.preventDefault();
+												saveEdit(item);
+											}
+										}}
+									/>
+									<div className="cls-postit-edit-actions">
+										<button type="button" className="cls-paper-chip" onClick={cancelEdit}>
+											Annuler
+										</button>
+										<button type="submit" className="cls-btn cls-btn--primary cls-btn--sm" disabled={!editDraft.trim()}>
+											Enregistrer
+										</button>
+									</div>
+								</form>
+							) : (
+								<p>{plainText(item.text)}</p>
+							)}
+
+							{confirmId === item.id ? (
+								<div className="cls-postit-confirm" role="group" aria-label="Confirmer la suppression">
+									<span>Supprimer cette note ?</span>
+									<button
+										type="button"
+										className="cls-postit-confirm-yes"
+										onClick={() => {
+											setConfirmId(null);
+											onRemove(item.id);
+										}}
+									>
+										Oui
+									</button>
+									<button type="button" className="cls-paper-chip" onClick={() => setConfirmId(null)} autoFocus>
+										Non
+									</button>
+								</div>
+							) : (
+								editingId !== item.id && (
+									<div className="cls-postit-actions">
+										<button
+											type="button"
+											className="cls-postit-icon"
+											onClick={() => startEdit(item)}
+											aria-label="Modifier cette note"
+											title="Modifier cette note"
+										>
+											<Pencil size={14} />
+										</button>
+										<button
+											type="button"
+											className="cls-postit-icon cls-postit-icon--remove"
+											onClick={() => {
+												cancelEdit();
+												setConfirmId(item.id);
+											}}
+											aria-label="Supprimer cette note"
+											title="Supprimer cette note"
+										>
+											<X size={14} />
+										</button>
+									</div>
+								)
+							)}
 						</li>
 					))}
 				</ul>

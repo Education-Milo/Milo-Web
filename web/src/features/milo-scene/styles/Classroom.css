@@ -2223,6 +2223,50 @@
 
 .cls-postit-remove:hover { background: #FFFFFF; color: var(--ko); }
 
+/* Notes enregistrées sur le profil : date, modification, suppression confirmée */
+.cls-postit-note:has(.cls-postit-actions) { padding-right: 64px; }
+.cls-postit-note-date { display: block; margin-bottom: 4px; font-size: 16px; color: #8A7346; }
+.cls-postit-actions { position: absolute; top: 10px; right: 0; display: flex; gap: 4px; }
+.cls-postit-icon {
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	border: 0;
+	border-radius: 50%;
+	background: rgba(255, 255, 255, 0.55);
+	color: #6E5546;
+	cursor: pointer;
+	transition: background-color 0.15s ease, color 0.15s ease;
+}
+.cls-postit-icon:hover,
+.cls-postit-icon:focus-visible { background: #FFFFFF; color: var(--milo-braise); }
+.cls-postit-icon--remove:hover,
+.cls-postit-icon--remove:focus-visible { color: var(--ko); }
+.cls-postit-edit { display: grid; gap: 8px; }
+.cls-postit-edit textarea {
+	width: 100%;
+	padding: 8px 12px;
+	border: 0;
+	border-radius: 14px;
+	background: #FFFFFF;
+	box-shadow: inset 0 0 0 2px rgba(150, 100, 0, 0.35);
+	color: var(--milo-encre);
+	font: 500 21px/1.4 var(--f-text);
+	resize: vertical;
+}
+.cls-postit-edit-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.cls-postit-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; font-size: 19px; font-weight: 600; }
+.cls-postit-confirm-yes {
+	padding: 6px 14px;
+	border: 0;
+	border-radius: 999px;
+	background: var(--ko);
+	color: #FFFFFF;
+	font: 700 18px/1 var(--f-text);
+	cursor: pointer;
+}
+
 .cls-postit-empty {
 	flex: 1;
 	display: grid;

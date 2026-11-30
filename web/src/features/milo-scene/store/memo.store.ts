@@ -1,8 +1,10 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-/// « Ma fiche » : les phrases que l'élève épingle pendant la leçon, gardées
-/// dans le navigateur par leçon pour ses révisions.
+/// Ancien stockage des notes, dans le navigateur, par leçon. Les notes vivent
+/// maintenant sur le profil (notes.queries.ts) : ce store ne sert plus qu'à
+/// retrouver celles d'avant pour les envoyer au serveur.
+/// MemoItem reste la forme affichée par le post-it.
 
 export interface MemoItem {
 	id: string;
@@ -10,6 +12,8 @@ export interface MemoItem {
 	/** Titre de la partie d'où vient la phrase */
 	source: string;
 	savedAt: number;
+	/** Date de la dernière modification, si la note a été modifiée */
+	editedAt?: number;
 }
 
 interface MemoStore {

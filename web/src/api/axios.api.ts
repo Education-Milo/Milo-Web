@@ -209,6 +209,11 @@ export const APIRoutes = {
   GET_Missions_Today: '/missions/today',
   GET_Missions_Monthly: '/missions/monthly',
   GET_Ranking_Friends: '/ranking/friends',
+
+  // Notes de l'élève (post-it de la classe)
+  GET_Notes: '/notes',
+  POST_Note: '/notes',
+  Note: (noteId: number) => `/notes/${noteId}`,
   POST_Mission_Reroll: (missionId: number) => `/missions/${missionId}/reroll`,
 
   // Tracking API (télémétrie élève)
