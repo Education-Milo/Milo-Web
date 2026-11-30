@@ -29,6 +29,10 @@ const WS_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string)
 
 /** Sous-protocole d'authentification confirmé par le serveur. */
 const WS_AUTH_PROTOCOL = "milo.auth";
+/** Recherche d'adversaire aléatoire abandonnée au-delà (le serveur n'a pas de délai) */
+const MATCHMAKING_TIMEOUT_MS = 60_000;
+/** Vérification régulière des défis reçus, au cas où une notification se serait perdue */
+const PENDING_POLL_MS = 20_000;
 
 /**
  * Ouvre une WebSocket authentifiée par sous-protocole : le jeton voyage dans
@@ -119,6 +123,13 @@ export const DuelProvider: React.FC<{ children: React.ReactNode }> = ({
   const notifConnectingRef = useRef(false);
   /// Partie terminée, socket gardée ouverte pour les émotes de l'écran de fin
   const endedRef = useRef(false);
+  /// Recherche d'adversaire aléatoire : abandonnée au bout de MATCHMAKING_TIMEOUT_MS
+  const matchmakingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearMatchmakingTimer = () => {
+    if (matchmakingTimerRef.current) clearTimeout(matchmakingTimerRef.current);
+    matchmakingTimerRef.current = null;
+  };
+  useEffect(() => () => clearMatchmakingTimer(), []);
 
   // ── Duel WS ──────────────────────────────────────────────────────────────
 
@@ -131,6 +142,7 @@ export const DuelProvider: React.FC<{ children: React.ReactNode }> = ({
       setLastEmote(null);
     } else if (msg.type === "start") {
       // Salle complète : identité, tenue et roue des deux joueurs
+      clearMatchmakingTimer();
       setPlayers(Array.isArray(msg.players) ? msg.players : []);
     } else if (msg.type === "emote") {
       // L'émetteur reçoit aussi la sienne : on n'affiche qu'à la réception
@@ -347,16 +359,34 @@ export const DuelProvider: React.FC<{ children: React.ReactNode }> = ({
       const challenges: any[] = r.data;
       if (challenges.length > 0) {
         const c = challenges[challenges.length - 1];
-        setPendingChallenge({
-          challenge_id: c.challenge_id,
-          from_username: c.from_username,
-          expires_in: 60,
-        });
+        // Même défi déjà affiché : on ne relance pas son compte à rebours
+        setPendingChallenge((current) =>
+          current?.challenge_id === c.challenge_id
+            ? current
+            : {
+                challenge_id: c.challenge_id,
+                from_username: c.from_username,
+                expires_in: typeof c.expires_in === "number" ? c.expires_in : 60,
+              },
+        );
       }
     } catch {
       // silencieux
     }
   };
+
+  // Filet de sécurité : si une notification de défi s'est perdue (coupure
+  // réseau, onglet en veille), le défi apparaît quand même au bout de
+  // quelques secondes au lieu de ne jamais s'afficher.
+  useEffect(() => {
+    if (!hasSession) return;
+    const timer = setInterval(() => {
+      if (!document.hidden) void checkPendingChallenges();
+    }, PENDING_POLL_MS);
+    return () => clearInterval(timer);
+    // checkPendingChallenges ne dépend que de setters stables
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasSession]);
 
   // ── Actions ───────────────────────────────────────────────────────────────
 
@@ -369,6 +399,16 @@ export const DuelProvider: React.FC<{ children: React.ReactNode }> = ({
     setScreen("waiting");
     navigate("/duels");
     void connectDuelWS(null);
+    // Personne en face au bout d'une minute : on rend la main au lieu de
+    // laisser la recherche tourner sans fin
+    clearMatchmakingTimer();
+    matchmakingTimerRef.current = setTimeout(() => {
+      matchmakingTimerRef.current = null;
+      duelWsRef.current?.close();
+      duelWsRef.current = null;
+      setScreen("lobby");
+      setLobbyStatus("😴 Personne n'est disponible pour un duel en ce moment. Réessaie plus tard ou défie un ami !");
+    }, MATCHMAKING_TIMEOUT_MS);
   }, [connectDuelWS, navigate]);
 
   const sendChallengeToUserId = useCallback(async (userId: number) => {
@@ -430,6 +470,7 @@ export const DuelProvider: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   const goToLobby = useCallback(() => {
+    clearMatchmakingTimer();
     duelWsRef.current?.close();
     duelWsRef.current = null;
     endedRef.current = false;

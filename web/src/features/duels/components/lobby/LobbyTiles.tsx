@@ -95,7 +95,8 @@ const SENT_MS = 60_000;
 export const FriendsTile: React.FC<{
 	friends: Friend[];
 	loading: boolean;
-	onChallenge: (id: string) => Promise<void> | void;
+	/** Vrai si le défi attend une réponse, faux s'il n'a pas pu partir */
+	onChallenge: (id: string) => Promise<boolean> | boolean | void;
 }> = ({ friends, loading, onChallenge }) => {
 	const [sent, setSent] = useState<Record<string, number>>({});
 	const sorted = [...friends].sort((a, b) => ORDER[a.status] - ORDER[b.status]);
@@ -108,7 +109,15 @@ export const FriendsTile: React.FC<{
 			delete next[id];
 			return next;
 		}), SENT_MS);
-		await onChallenge(id);
+		const pending = await onChallenge(id);
+		// Défi refusé par le serveur : on rend le bouton tout de suite
+		if (pending === false) {
+			setSent((prev) => {
+				const next = { ...prev };
+				delete next[id];
+				return next;
+			});
+		}
 	};
 
 	return (
@@ -249,7 +258,7 @@ export const RanksModal: React.FC<{ isOpen: boolean; elo: number; onClose: () =>
 export const RivalTile: React.FC<{
 	stats: DuelStatsData | null;
 	friends: Friend[];
-	onChallenge: (id: string) => void;
+	onChallenge: (id: string) => Promise<boolean> | boolean | void;
 }> = ({ stats, friends, onChallenge }) => {
 	const reduceMotion = useReducedMotion();
 	const { equippedMeshNames } = useEquippedMeshNames();

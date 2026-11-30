@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import { isAxiosError } from "axios";
 import APIAxios, { APIRoutes } from "@api/axios.api";
 import { useDuel } from "@features/duels/context/DuelContext";
 import type { Friend, DuelHistoryEntry, DuelStatsData } from "@shared/types/duels";
@@ -145,11 +146,23 @@ export const useDuelsScreen = () => {
   }, [duel.screen, fetchHistory, fetchStats]);
 
   // ── Actions ───────────────────────────────────────────────────────────────
-  const handleDuelRequest = async (friendId: string) => {
+  /// Renvoie vrai si un défi attend désormais une réponse (envoyé à
+  /// l'instant, ou déjà en attente), faux s'il n'a pas pu partir.
+  const handleDuelRequest = async (friendId: string): Promise<boolean> => {
     try {
       await duel.sendChallengeToUserId(Number(friendId));
-    } catch {
-      duel.setLobbyStatus("❌ Impossible d'envoyer le défi.");
+      return true;
+    } catch (error) {
+      const status = isAxiosError(error) ? error.response?.status : undefined;
+      const detail = isAxiosError(error) ? error.response?.data?.detail : undefined;
+      if (status === 409) {
+        duel.setLobbyStatus("⏳ Tu as déjà défié ce joueur : attends sa réponse (1 minute maximum).");
+        return true;
+      }
+      duel.setLobbyStatus(
+        `❌ ${typeof detail === "string" && detail ? detail : "Impossible d'envoyer le défi pour le moment."}`,
+      );
+      return false;
     }
   };
 
