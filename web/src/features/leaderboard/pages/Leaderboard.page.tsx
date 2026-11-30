@@ -6,6 +6,7 @@ import { UserPlus } from "lucide-react";
 import APIAxios, { APIRoutes } from "@api/axios.api";
 import ScreenLayout from "@shared/components/ScreenLayout.component";
 import Emoji3D from "@features/landing/ui/Emoji3D.component";
+import { rankById, rankImage } from "@features/duels/components/lobby/duelRanks";
 import "@features/leaderboard/styles/Leaderboard.css";
 
 interface RankingEntry {
@@ -13,14 +14,17 @@ interface RankingEntry {
 	user_id: number;
 	username: string;
 	first_name: string;
-	xp: number;
+	elo: number;
+	ranked_games: number;
+	league_id: string;
+	league_name: string;
 	is_me: boolean;
 }
 
 const MEDALS = ["🥇", "🥈", "🥉"];
 
-/// Classement par XP de l'élève et de ses amis. Les élèves étant mineurs,
-/// le back ne renvoie jamais les autres inscrits.
+/// Classement par cote Elo des duels, entre l'élève et ses amis. Les élèves
+/// étant mineurs, le back ne renvoie jamais les autres inscrits.
 const LeaderboardPage: React.FC = () => {
 	const navigate = useNavigate();
 	const reduceMotion = useReducedMotion();
@@ -40,7 +44,10 @@ const LeaderboardPage: React.FC = () => {
 						<h1 className="lb-title">
 							Le <span className="lb-hl">classement</span>
 						</h1>
-						<p className="lb-lead">Toi et tes amis, classés par XP. Chaque mission et chaque bonne réponse te font grimper.</p>
+						<p className="lb-lead">
+							Toi et tes amis, classés par cote Elo. Gagne des duels aléatoires pour grimper : battre plus fort
+							que toi rapporte plus de points.
+						</p>
 					</div>
 					{me && (
 						<div className="lb-me" aria-live="polite">
@@ -56,7 +63,7 @@ const LeaderboardPage: React.FC = () => {
 				{isError && <p className="lb-state lb-state--error">Impossible de charger le classement pour le moment.</p>}
 
 				{data && (
-					<ol className="lb-list" aria-label="Classement par XP">
+					<ol className="lb-list" aria-label="Classement par cote Elo">
 						{data.map((entry, i) => (
 							<motion.li
 								key={entry.user_id}
@@ -73,8 +80,12 @@ const LeaderboardPage: React.FC = () => {
 									<b>{entry.is_me ? "Toi" : entry.first_name}</b>
 									<small>@{entry.username}</small>
 								</span>
+								<span className="lb-row__league" title={entry.league_name}>
+									<img src={rankImage(rankById(entry.league_id))} alt="" draggable={false} />
+									<span>{entry.league_name}</span>
+								</span>
 								<span className="lb-row__xp">
-									{entry.xp.toLocaleString("fr-FR")} <small>XP</small>
+									{entry.elo.toLocaleString("fr-FR")} <small>Elo</small>
 								</span>
 							</motion.li>
 						))}

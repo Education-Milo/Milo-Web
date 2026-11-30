@@ -30,7 +30,7 @@
 .lb-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .lb-row {
 	display: grid;
-	grid-template-columns: 56px minmax(0, 1fr) auto;
+	grid-template-columns: 56px minmax(0, 1fr) auto auto;
 	align-items: center;
 	gap: 14px;
 	padding: 12px 20px;
@@ -68,3 +68,8 @@
 	box-shadow: 0 4px 0 var(--milo-action-edge);
 }
 .lb-btn:focus-visible { outline: 3px solid var(--milo-vert); outline-offset: 3px; }
+.lb-row__league { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9375rem; font-weight: 600; color: var(--text-2); }
+.lb-row__league img { width: 34px; height: 34px; }
+@media (max-width: 520px) {
+	.lb-row__league span { display: none; }
+}

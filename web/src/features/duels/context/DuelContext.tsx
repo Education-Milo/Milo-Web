@@ -168,7 +168,7 @@ export const DuelProvider: React.FC<{ children: React.ReactNode }> = ({
         responses: Array.isArray(msg.responses) ? msg.responses : [],
       });
     } else if (msg.type === "end") {
-      setEndData({ scores: msg.scores, winner: msg.winner });
+      setEndData({ scores: msg.scores, winner: msg.winner, ranked: msg.ranked, elo: msg.elo ?? null });
       setScreen("end");
       // La socket reste ouverte : les joueurs peuvent encore s'envoyer des
       // émotes sur l'écran de fin. Elle est fermée en quittant (lobby,

@@ -72,9 +72,21 @@ export interface DuelEmote {
   seq: number;
 }
 
+/** Variation de cote d'un joueur à la fin d'un duel classé */
+export interface DuelEloChange {
+  before: number;
+  after: number;
+  delta: number;
+  league: { id: string; name: string; index: number; from: number; next_from: number | null };
+}
+
 export interface DuelEndData {
   scores: DuelScores;
   winner: number | null;
+  /** Faux pour un défi entre amis : la cote ne bouge pas */
+  ranked?: boolean;
+  /** Indexé par player_idx ("0", "1") ; null si le duel n'est pas classé */
+  elo?: Record<string, DuelEloChange> | null;
 }
 
 export interface PendingChallenge {
@@ -103,6 +115,11 @@ export interface DuelOpponentStats {
 }
 
 export interface DuelStatsData {
+  /** Cote Elo (1000 au départ) */
+  elo: number;
+  /** Duels classés joués */
+  ranked_games: number;
+  league: DuelEloChange["league"];
   total_games: number;
   wins: number;
   draws: number;

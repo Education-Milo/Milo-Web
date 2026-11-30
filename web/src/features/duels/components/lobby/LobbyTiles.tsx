@@ -28,11 +28,9 @@ const friendInitials = (f: Friend) =>
 	`${f.firstName[0] ?? ""}${f.lastName[0] ?? ""}` || (f.username?.slice(0, 2).toUpperCase() ?? "?");
 
 /* ---------- Rang : badge sur rayons de soleil, barre de progression à crans ---------- */
-export const RankTile: React.FC<{ wins: number; onShowAll: () => void }> = ({ wins, onShowAll }) => {
+export const RankTile: React.FC<{ elo: number; onShowAll: () => void }> = ({ elo, onShowAll }) => {
 	const reduceMotion = useReducedMotion();
-	const { index, current, next, progress, winsToNext } = rankFor(wins);
-	// Un cran par victoire à gagner (au-delà de 12, la barre redevient continue)
-	const steps = next ? next.from - current.from : 0;
+	const { index, current, next, progress, pointsToNext } = rankFor(elo);
 
 	return (
 		<div className="dz-panel dz-rank__inner" style={{ "--rank": current.color, "--rank-edge": current.edge } as React.CSSProperties}>
@@ -52,18 +50,17 @@ export const RankTile: React.FC<{ wins: number; onShowAll: () => void }> = ({ wi
 
 			<div className="dz-rank__titles">
 				<p className="dz-rank__name">{current.name}</p>
-				<p className="dz-rank__sub">Rang {index + 1} sur {DUEL_RANKS.length}</p>
+				<p className="dz-rank__sub">Rang {index + 1} sur {DUEL_RANKS.length} · <b>{elo} Elo</b></p>
 			</div>
 
 			{next ? (
 				<div className="dz-rank__progress">
 					<div
-						className={`dz-rank__bar${steps > 1 && steps <= 12 ? " has-steps" : ""}`}
-						style={{ "--steps": steps } as React.CSSProperties}
+						className="dz-rank__bar"
 						role="progressbar"
 						aria-valuemin={current.from}
 						aria-valuemax={next.from}
-						aria-valuenow={wins}
+						aria-valuenow={elo}
 						aria-label={`Progression vers le rang ${next.name}`}
 					>
 						<motion.span
@@ -75,7 +72,7 @@ export const RankTile: React.FC<{ wins: number; onShowAll: () => void }> = ({ wi
 					</div>
 					<img src={rankImage(next)} alt="" className="dz-rank__next-badge" draggable={false} />
 					<p className="dz-rank__next">
-						Encore <b>{winsToNext} victoire{winsToNext > 1 ? "s" : ""}</b> pour passer <b>{next.name}</b>
+						Encore <b>{pointsToNext} point{pointsToNext > 1 ? "s" : ""} d'Elo</b> pour passer <b>{next.name}</b>
 					</p>
 				</div>
 			) : (
@@ -186,9 +183,9 @@ export const FriendsTile: React.FC<{
 };
 
 /* ---------- Tous les rangs (pop-up) ---------- */
-export const RanksModal: React.FC<{ isOpen: boolean; wins: number; onClose: () => void }> = ({ isOpen, wins, onClose }) => {
+export const RanksModal: React.FC<{ isOpen: boolean; elo: number; onClose: () => void }> = ({ isOpen, elo, onClose }) => {
 	const reduceMotion = useReducedMotion();
-	const { index } = rankFor(wins);
+	const { index } = rankFor(elo);
 	useEffect(() => {
 		if (!isOpen) return;
 		const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -214,7 +211,10 @@ export const RanksModal: React.FC<{ isOpen: boolean; wins: number; onClose: () =
 						<header className="dz-ranks__head">
 							<div className="dz-tile__titles">
 								<h2 id="dz-ranks-title" className="dz-ranks__title">Les rangs de duel</h2>
-								<p className="dz-tile__sub">Gagne des duels pour grimper, du Bois jusqu'à la Légende.</p>
+								<p className="dz-tile__sub">
+									Ta cote Elo monte quand tu gagnes un duel aléatoire et baisse quand tu perds, plus ou moins
+									selon le niveau de l'adversaire. Les défis entre amis ne la changent pas.
+								</p>
 							</div>
 							<button type="button" className="dz-link-btn" onClick={onClose} aria-label="Fermer" autoFocus>
 								<X size={20} aria-hidden="true" />
@@ -233,7 +233,7 @@ export const RanksModal: React.FC<{ isOpen: boolean; wins: number; onClose: () =
 									<img src={rankImage(rank)} alt="" width={320} height={320} draggable={false} />
 									<span className="dz-ranks__name">{rank.name}</span>
 									<span className="dz-ranks__req">
-										{i === index ? "Ton rang" : rank.from === 0 ? "Départ" : `${rank.from} victoires`}
+										{i === index ? "Ton rang" : rank.from === 0 ? "Départ" : `${rank.from} Elo`}
 									</span>
 								</motion.li>
 							))}

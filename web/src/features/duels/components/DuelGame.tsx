@@ -365,6 +365,31 @@ const DuelGame: React.FC = () => {
               ))}
             </div>
 
+            {/* Cote Elo : variation du duel classé, ou rappel qu'un défi entre amis ne compte pas */}
+            {(() => {
+              const change = endData.elo?.[String(myIdx)];
+              if (change) {
+                const promoted = change.league.from > change.before;
+                return (
+                  <motion.p
+                    className={`dg-end-elo ${change.delta > 0 ? "is-up" : change.delta < 0 ? "is-down" : ""}`}
+                    initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 1.3 }}
+                  >
+                    <b>{change.delta > 0 ? `+${change.delta}` : change.delta} Elo</b>
+                    <span>
+                      {change.after} · {promoted ? `Nouvelle ligue : ${change.league.name} !` : change.league.name}
+                    </span>
+                  </motion.p>
+                );
+              }
+              if (endData.ranked === false) {
+                return <p className="dg-end-elo">Défi entre amis : ta cote Elo ne change pas.</p>;
+              }
+              return null;
+            })()}
+
             <RoundsTable
               rounds={rounds}
               opponentName={opponentName}

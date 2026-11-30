@@ -3,7 +3,7 @@ import { useDuelsScreen } from "@features/duels/hooks/useDuelsPage";
 import DuelGame from "@features/duels/components/DuelGame";
 import { FriendsTile, RankTile, RanksModal, RivalTile, ShelfTile } from "@features/duels/components/lobby/LobbyTiles";
 import DuelArena from "@features/duels/components/lobby/DuelArena";
-import { rankFor } from "@features/duels/components/lobby/duelRanks";
+import { ELO_START, rankFor } from "@features/duels/components/lobby/duelRanks";
 import { useUserStore } from "@shared/store/user/user.store";
 import { tileMotion } from "@features/duels/components/lobby/tileMotion";
 import LobbyToast from "@features/duels/components/LobbyToast";
@@ -81,6 +81,7 @@ const DuelsScreen: React.FC = () => {
 
 	const onlineCount = friends.filter((f) => f.status === "online").length;
 	const wins = stats?.wins ?? 0;
+	const elo = stats?.elo ?? ELO_START;
 
 	// ── Lobby : le jeu d'abord ────────────────────────────────────────────────
 	return (
@@ -93,14 +94,14 @@ const DuelsScreen: React.FC = () => {
 				<div className="dz-bento">
 					<DuelArena
 						firstName={firstName}
-						rank={rankFor(wins).current}
+						rank={rankFor(elo).current}
 						equippedMeshNames={equippedMeshNames ?? []}
 						onlineCount={onlineCount}
 						onStart={startMatchmaking}
 					/>
 
 					<motion.section className="dz-tile dz-rank" aria-label="Ton rang" {...tileMotion(1, reduceMotion)}>
-						<RankTile wins={wins} onShowAll={() => setShowRanks(true)} />
+						<RankTile elo={elo} onShowAll={() => setShowRanks(true)} />
 					</motion.section>
 
 					<motion.section className="dz-tile dz-friends-tile" aria-label="Défie un ami" {...tileMotion(2, reduceMotion)}>
@@ -116,7 +117,7 @@ const DuelsScreen: React.FC = () => {
 					</motion.section>
 				</div>
 
-				<RanksModal isOpen={showRanks} wins={wins} onClose={() => setShowRanks(false)} />
+				<RanksModal isOpen={showRanks} elo={elo} onClose={() => setShowRanks(false)} />
 			</div>
 		</ScreenLayout>
 	);
