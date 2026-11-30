@@ -6,6 +6,7 @@ import { UserPlus } from "lucide-react";
 import APIAxios, { APIRoutes } from "@api/axios.api";
 import ScreenLayout from "@shared/components/ScreenLayout.component";
 import Emoji3D from "@features/landing/ui/Emoji3D.component";
+import MiloAvatar from "@shared/components/MiloAvatar.component";
 import { rankById, rankImage } from "@features/duels/components/lobby/duelRanks";
 import "@features/leaderboard/styles/Leaderboard.css";
 
@@ -19,6 +20,8 @@ interface RankingEntry {
 	league_id: string;
 	league_name: string;
 	is_me: boolean;
+	/** Skins équipés : l'avatar est le Milo du joueur dans sa tenue */
+	equipped_meshes: string[];
 }
 
 const MEDALS = ["🥇", "🥈", "🥉"];
@@ -75,6 +78,12 @@ const LeaderboardPage: React.FC = () => {
 							>
 								<span className="lb-row__rank" aria-label={`Rang ${entry.rank}`}>
 									{entry.rank <= 3 ? MEDALS[entry.rank - 1] : entry.rank}
+								</span>
+								<span className="lb-row__avatar" aria-hidden="true">
+									<MiloAvatar
+										equippedMeshNames={entry.equipped_meshes}
+										initials={(entry.first_name || entry.username).slice(0, 1).toUpperCase()}
+									/>
 								</span>
 								<span className="lb-row__name">
 									<b>{entry.is_me ? "Toi" : entry.first_name}</b>
