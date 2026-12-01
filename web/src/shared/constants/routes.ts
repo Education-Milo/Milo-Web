@@ -10,6 +10,8 @@ export const ROUTES = {
 	PROFILE_MANAGE: "/profiles/manage",
 
 	ROOT: "/",
+	/** Page publique de liens (réseaux sociaux, bêta…), ex-Linktree */
+	LINKS: "/liens",
 
 	PROFILE: "/profile",
 	UNAUTHORIZED: "/unauthorized",

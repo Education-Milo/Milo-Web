@@ -62,6 +62,15 @@ export const SEO_ROUTES: SeoRoute[] = [
 		priority: 0.6,
 	},
 	{
+		path: "/liens",
+		title: "Milo 🦊 – Instagram, TikTok, LinkedIn et bêta",
+		ogTitle: "Tous les liens de Milo 🦊",
+		description:
+			"Retrouve Milo, le compagnon de révision des collégiens, sur Instagram, TikTok et LinkedIn, et rejoins les bêta-testeurs de l'appli.",
+		changefreq: "monthly",
+		priority: 0.5,
+	},
+	{
 		path: "/register",
 		title: "Créer un compte Milo – élève ou parent",
 		description:

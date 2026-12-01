@@ -28,6 +28,7 @@ import {
 	PLANS,
 } from "../../src/features/landing/data/landing.data";
 import { LEGAL_DOCS } from "../../src/features/legal/data/legal.docs";
+import { MILO_LINKS } from "../../src/features/links/data/links.data";
 import {
 	DEFAULT_OG_IMAGE,
 	SEO_ROUTES,
@@ -156,6 +157,15 @@ ${FAQ_CATEGORIES.map(
 <p>Choisis ton profil : <strong>élève</strong> (de la 6e à la 3e) pour réviser en t'amusant, défier tes amis en duel et faire grandir ton Milo, ou <strong>parent</strong> pour suivre les progrès de vos enfants.</p>
 ${list([`<a href="/register/eleve">Je suis élève</a>`, `<a href="/register/parent">Je suis parent</a>`])}
 <p>Déjà un compte ? <a href="/login">Se connecter</a></p>`;
+		case "/liens":
+			return `<h1>Tous les liens de Milo</h1>
+<p>Milo, le compagnon de révision des collégiens de la 6e à la 3e, sur le web et les réseaux.</p>
+${list(
+	MILO_LINKS.map(
+		(link) =>
+			`<a href="${esc(link.href)}"${link.internal ? "" : ' rel="noopener"'}>${esc(link.label)}</a> : ${esc(link.pitch)}`,
+	),
+)}`;
 		case "/login":
 			return `<h1>Connexion à Milo</h1><p>Retrouve tes cours, tes missions du jour et tes duels.</p><p>Pas encore de compte ? <a href="/register">Créer un compte</a></p>`;
 		default: {

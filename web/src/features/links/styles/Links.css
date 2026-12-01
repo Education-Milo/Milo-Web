@@ -1,0 +1,334 @@
+/* ==========================================================================
+   PAGE LIENS (/liens) — gabarit des pages secondaires (SubPage), cartes au
+   style de la page Contact : fond blanc, bordure sable, tranche en relief.
+   ========================================================================== */
+
+.lk-layout {
+	display: grid;
+	grid-template-columns: minmax(240px, 0.7fr) minmax(0, 2fr);
+	gap: clamp(24px, 4vw, 56px);
+	align-items: start;
+	padding-bottom: clamp(48px, 7vw, 96px);
+}
+
+/* ---------- Milo qui présente ---------- */
+.lk-presenter {
+	position: sticky;
+	top: 120px;
+	display: grid;
+	justify-items: center;
+}
+
+.lk-bubble {
+	position: relative;
+	width: 100%;
+	min-height: 96px;
+	margin: 0;
+	padding: 1rem 1.2rem;
+	border: 2px solid var(--lp-line);
+	border-radius: 24px;
+	background: #fff;
+	box-shadow: 0 6px 0 var(--lp-sable);
+	font-weight: 600;
+	line-height: 1.4;
+	text-align: center;
+	color: var(--lp-ink);
+}
+
+.lk-bubble::after {
+	content: "";
+	position: absolute;
+	bottom: -13px;
+	left: 50%;
+	width: 22px;
+	height: 22px;
+	translate: -50% 0;
+	rotate: 45deg;
+	border-right: 2px solid var(--lp-line);
+	border-bottom: 2px solid var(--lp-line);
+	border-radius: 0 0 5px 0;
+	background: #fff;
+}
+
+.lk-milo {
+	position: relative;
+	display: block;
+	width: min(100%, 280px);
+	aspect-ratio: 280 / 300;
+	margin-top: 6px;
+	padding: 0;
+	border: 0;
+	background: none;
+	cursor: pointer;
+}
+
+.lk-milo:focus-visible {
+	outline: 3px solid var(--lp-mandarine);
+	outline-offset: 4px;
+	border-radius: 24px;
+}
+
+.lk-milo__fallback,
+.lk-milo__3d {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	/* Le rendu s'arrête aux cuisses : bas fondu, comme sur FAQ/Contact */
+	-webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent 97%);
+	mask-image: linear-gradient(to bottom, #000 72%, transparent 97%);
+}
+
+.lk-milo__fallback {
+	object-fit: contain;
+	object-position: bottom;
+	transition: opacity 0.3s ease;
+}
+
+.lk .lk-milo.is-ready .lk-milo__fallback {
+	opacity: 0;
+}
+
+.lk-milo__3d {
+	opacity: 0;
+	transition: opacity 0.4s ease;
+}
+
+.lk-milo__3d.is-ready {
+	opacity: 1;
+}
+
+/* ---------- Cartes ---------- */
+.lk-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 16px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.lk-grid__item--site,
+.lk-grid__item--backlog {
+	grid-column: 1 / -1;
+}
+
+.lk-card {
+	position: relative;
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 1rem;
+	height: 100%;
+	padding: 1rem 1.3rem 1rem 1rem;
+	border: 2px solid var(--lp-line);
+	border-radius: 24px;
+	background: #fff;
+	color: var(--lp-ink);
+	text-decoration: none;
+	box-shadow: 0 6px 0 var(--lp-sable);
+	transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.2s ease;
+}
+
+.lk-card:hover {
+	transform: translateY(-3px);
+	border-color: var(--lp-mandarine);
+	box-shadow: 0 9px 0 var(--lp-sable);
+}
+
+.lk-card:active {
+	transform: translateY(3px);
+	box-shadow: 0 3px 0 var(--lp-sable);
+}
+
+.lk-card:focus-visible {
+	outline: 3px solid var(--lp-mandarine);
+	outline-offset: 3px;
+}
+
+.lk-chip {
+	display: grid;
+	place-items: center;
+	width: 56px;
+	height: 56px;
+	border-radius: 18px;
+	background: var(--lp-milo);
+	color: #fff;
+}
+
+.lk-chip img {
+	width: 40px;
+	height: 40px;
+	border-radius: 10px;
+}
+
+.lk-chip--beta { background: var(--milo-vert); color: var(--milo-pompon); }
+.lk-chip--instagram { background: radial-gradient(circle at 30% 107%, #fdf497 0%, #fd5949 45%, #d6249f 60%, #285aeb 90%); }
+.lk-chip--tiktok { background: #111; }
+.lk-chip--linkedin { background: #0a66c2; }
+.lk-chip--notion { background: #fff; color: #111; box-shadow: inset 0 0 0 2px var(--lp-line); }
+
+.lk-card__text {
+	display: grid;
+	min-width: 0;
+}
+
+.lk-card__label {
+	font-size: 1.15rem;
+	line-height: 1.25;
+}
+
+.lk-card__hint {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 0.95rem;
+	font-weight: 500;
+	color: var(--lp-ink-2);
+}
+
+.lk-card__arrow {
+	color: var(--text-3);
+	transition: transform 0.15s ease, color 0.15s ease;
+}
+
+.lk-card:hover .lk-card__arrow {
+	transform: translate(2px, -2px);
+	color: var(--lp-braise);
+}
+
+/* ---------- Carte principale : réviser avec Milo ---------- */
+.lk-card--site {
+	grid-template-columns: minmax(0, 1fr);
+	align-content: center;
+	justify-items: start;
+	gap: 1.2rem;
+	min-height: 220px;
+	padding: clamp(24px, 3vw, 32px) clamp(170px, 30%, 260px) clamp(24px, 3vw, 32px) clamp(24px, 3vw, 32px);
+	overflow: hidden;
+	border-color: transparent;
+	background: var(--lp-feu);
+	color: #fff;
+	box-shadow: 0 8px 0 var(--lp-braise);
+}
+
+.lk-card--site:hover {
+	border-color: transparent;
+	box-shadow: 0 11px 0 var(--lp-braise);
+}
+
+.lk-card--site:active {
+	box-shadow: 0 3px 0 var(--lp-braise);
+}
+
+.lk-card--site .lk-card__text {
+	gap: 0.4rem;
+}
+
+.lk-card--site .lk-card__label {
+	font-family: var(--lp-f-display);
+	font-weight: 400;
+	font-size: clamp(1.9rem, 3.4vw, 2.6rem);
+	line-height: 1.05;
+	text-shadow: 0 0.06em 0 var(--lp-braise);
+}
+
+.lk-card__pitch {
+	max-width: 30ch;
+	font-weight: 500;
+	color: #fff4ea;
+}
+
+.lk-card__go {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.5rem;
+	height: 48px;
+	padding: 0 1.3rem;
+	border-radius: 999px;
+	background: var(--lp-creme);
+	color: var(--lp-braise);
+	font-weight: 700;
+	box-shadow: 0 5px 0 #c99a70;
+}
+
+.lk-card__go svg {
+	transition: transform 0.15s ease;
+}
+
+.lk-card--site:hover .lk-card__go svg {
+	transform: translateX(3px);
+}
+
+.lk .lk-feature__milo {
+	position: absolute;
+	right: clamp(0px, 2vw, 24px);
+	bottom: -20px;
+	width: clamp(160px, 26%, 230px);
+	height: auto;
+	filter: drop-shadow(0 16px 24px rgba(120, 30, 5, 0.4));
+	pointer-events: none;
+}
+
+.lk-sr {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 960px) {
+	.lk-layout {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	/* Milo et sa bulle côte à côte, au-dessus des liens */
+	.lk-presenter {
+		position: static;
+		grid-template-columns: 120px minmax(0, 1fr);
+		align-items: center;
+		gap: 14px;
+	}
+
+	.lk-milo {
+		grid-row: 1;
+		grid-column: 1;
+		width: 120px;
+		margin: 0;
+	}
+
+	.lk-bubble {
+		grid-row: 1;
+		grid-column: 2;
+		min-height: 0;
+		text-align: left;
+	}
+
+	.lk-bubble::after {
+		bottom: auto;
+		top: 50%;
+		left: -13px;
+		translate: 0 -50%;
+		rotate: 135deg;
+	}
+}
+
+@media (max-width: 600px) {
+	.lk-grid {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 12px;
+	}
+
+	.lk-card--site {
+		min-height: 190px;
+		padding-right: 128px;
+	}
+
+	.lk .lk-feature__milo {
+		width: 140px;
+		right: -14px;
+	}
+}
