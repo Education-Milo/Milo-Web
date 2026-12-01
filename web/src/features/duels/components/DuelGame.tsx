@@ -17,6 +17,8 @@ import QuizBackdrop from "@shared/components/quiz/QuizBackdrop.component";
 import { emojiSrc } from "@shared/components/quiz/quiz.assets";
 import DuelMilo3D, { type DuelDance } from "@features/duels/components/DuelMilo3D.component";
 import EmoteWheel from "@features/duels/components/EmoteWheel.component";
+import LeaguePromotion from "@features/duels/components/LeaguePromotion";
+import { rankFor } from "@features/duels/components/lobby/duelRanks";
 import { cosmeticImageSrc } from "@features/cosmetics/store/cosmetics.model";
 import type { MiloQcmState } from "@features/exercices/data/miloQcm.animations";
 import "@features/duels/styles/DuelsScreen.css";
@@ -78,6 +80,8 @@ const DuelGame: React.FC = () => {
   const [nextIn, setNextIn] = useState<number | null>(null);
   const [rounds, setRounds] = useState<RoundResult[]>(emptyRounds);
   const [burstStreak, setBurstStreak] = useState<number | null>(null);
+  /// Fin de duel dont la cinématique de promotion a déjà été fermée (une seule fois par duel)
+  const [promotionSeenFor, setPromotionSeenFor] = useState<object | null>(null);
   const burstTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reduceMotion = useReducedMotion();
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -249,6 +253,13 @@ const DuelGame: React.FC = () => {
 
     const myEndState: MiloQcmState = isWin || isDraw ? "correct" : "wrong";
     const oppEndState: MiloQcmState = !isWin || isDraw ? "correct" : "wrong";
+    // Montée de ligue : on compare le palier avant/après avec les mêmes seuils que le lobby
+    const myChange = endData.elo?.[String(myIdx)];
+    const promotion = myChange && myChange.delta > 0
+      ? { from: rankFor(myChange.before).current, to: rankFor(myChange.after).current, elo: myChange.after }
+      : null;
+    const showPromotion = Boolean(promotion && promotion.to.from > promotion.from.from && promotionSeenFor !== endData);
+
     const line = isDraw
       ? "Égalité ! On remet ça ?"
       : isWin
@@ -258,6 +269,15 @@ const DuelGame: React.FC = () => {
     return (
       <div className="dl-fullscreen-wrap dg-end-wrap">
         <QuizBackdrop variant="qcm" />
+        {showPromotion && promotion && (
+          <LeaguePromotion
+            from={promotion.from}
+            to={promotion.to}
+            elo={promotion.elo}
+            delay={2.2}
+            onClose={() => setPromotionSeenFor(endData)}
+          />
+        )}
         {isWin && <ConfettiBurst fixed count={120} spread={540} originX={50} originY={22} delay={0.9} />}
         {(isWin || isDraw) && <RewardRain emojis={["trophy", "coin", "glowing_star", "sparkles"]} count={isWin ? 18 : 10} delay={1.2} />}
 
@@ -367,9 +387,9 @@ const DuelGame: React.FC = () => {
 
             {/* Cote Elo : variation du duel classé, ou rappel qu'un défi entre amis ne compte pas */}
             {(() => {
-              const change = endData.elo?.[String(myIdx)];
+              const change = myChange;
               if (change) {
-                const promoted = change.league.from > change.before;
+                const promoted = rankFor(change.after).index > rankFor(change.before).index;
                 return (
                   <motion.p
                     className={`dg-end-elo ${change.delta > 0 ? "is-up" : change.delta < 0 ? "is-down" : ""}`}
