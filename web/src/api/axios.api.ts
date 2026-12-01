@@ -209,6 +209,8 @@ export const APIRoutes = {
   GET_Missions_Today: '/missions/today',
   GET_Missions_Monthly: '/missions/monthly',
   GET_Ranking_Friends: '/ranking/friends',
+  /** Meilleurs joueurs de Milo, tous inscrits confondus (pseudos seulement) */
+  GET_Ranking_Global: '/ranking/global',
 
   // Notes de l'élève (post-it de la classe)
   GET_Notes: '/notes',

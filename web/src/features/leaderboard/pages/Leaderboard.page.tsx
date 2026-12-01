@@ -1,110 +1,265 @@
-import React from "react";
-import { useNavigate } from "react-router-dom";
+import React, { lazy, Suspense } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { motion, useReducedMotion } from "framer-motion";
-import { UserPlus } from "lucide-react";
+import { Globe2, Swords, UserPlus, Users } from "lucide-react";
 import APIAxios, { APIRoutes } from "@api/axios.api";
 import ScreenLayout from "@shared/components/ScreenLayout.component";
-import Emoji3D from "@features/landing/ui/Emoji3D.component";
 import MiloAvatar from "@shared/components/MiloAvatar.component";
-import { rankById, rankImage } from "@features/duels/components/lobby/duelRanks";
+import { rankById, rankFor, rankImage } from "@features/duels/components/lobby/duelRanks";
+import { displayName, initialOf, type RankingEntry, type RankingScope } from "@features/leaderboard/store/leaderboard.model";
 import "@features/leaderboard/styles/Leaderboard.css";
 
-interface RankingEntry {
-	rank: number;
-	user_id: number;
-	username: string;
-	first_name: string;
-	elo: number;
-	ranked_games: number;
-	league_id: string;
-	league_name: string;
-	is_me: boolean;
-	/** Skins équipés : l'avatar est le Milo du joueur dans sa tenue */
-	equipped_meshes: string[];
-}
+/// La scène 3D (three.js) n'est chargée qu'avec la page
+const Podium3D = lazy(() => import("@features/leaderboard/components/Podium3D.component"));
 
-const MEDALS = ["🥇", "🥈", "🥉"];
+const PLACE_LABEL = ["1er", "2e", "3e"];
 
-/// Classement par cote Elo des duels, entre l'élève et ses amis. Les élèves
-/// étant mineurs, le back ne renvoie jamais les autres inscrits.
+/// Podium sans WebGL (ou pendant le chargement de la 3D) : les mêmes marches
+/// en CSS, avec le portrait du Milo de chaque joueur
+const PodiumFlat: React.FC<{ top: RankingEntry[]; scope: RankingScope }> = ({ top, scope }) => (
+	<div className="lb-flat" aria-hidden="true">
+		{[1, 0, 2].map((i) => {
+			const entry = top[i];
+			return (
+				<div key={i} className={`lb-flat__col lb-flat__col--${i + 1}`}>
+					{entry ? (
+						<>
+							<span className="lb-flat__avatar">
+								<MiloAvatar equippedMeshNames={entry.equipped_meshes} initials={initialOf(entry, scope)} />
+							</span>
+							<b className="lb-flat__name">{displayName(entry, scope)}</b>
+							<small className="lb-flat__elo">{entry.elo.toLocaleString("fr-FR")} Elo</small>
+						</>
+					) : (
+						<small className="lb-flat__elo">Place libre</small>
+					)}
+					<span className="lb-flat__step">{i + 1}</span>
+				</div>
+			);
+		})}
+	</div>
+);
+
+const SCOPES: { id: RankingScope; label: string; lead: string; icon: React.ReactNode }[] = [
+	{ id: "friends", label: "Amis", lead: "Toi et tes amis, classés par cote Elo des duels.", icon: <Users size={16} aria-hidden="true" /> },
+	{
+		id: "global",
+		label: "Tous les joueurs",
+		lead: "Les meilleurs joueurs de Milo, classés par cote Elo des duels.",
+		icon: <Globe2 size={16} aria-hidden="true" />,
+	},
+];
+
+/// Classement par cote Elo des duels : entre l'élève et ses amis (par défaut),
+/// ou parmi tous les joueurs de Milo. Au global, les autres joueurs étant des
+/// inconnus et mineurs, seul leur pseudo est affiché.
 const LeaderboardPage: React.FC = () => {
 	const navigate = useNavigate();
-	const reduceMotion = useReducedMotion();
+	const reduceMotion = useReducedMotion() ?? false;
+	const [params, setParams] = useSearchParams();
+	const scope: RankingScope = params.get("vue") === "global" ? "global" : "friends";
+	const setScope = (next: RankingScope) =>
+		setParams(next === "global" ? { vue: "global" } : {}, { replace: true });
 	const { data, isLoading, isError } = useQuery({
-		queryKey: ["ranking", "friends"],
-		queryFn: async () => (await APIAxios.get<RankingEntry[]>(APIRoutes.GET_Ranking_Friends)).data,
+		queryKey: ["ranking", scope],
+		queryFn: async () =>
+			(await APIAxios.get<RankingEntry[]>(scope === "global" ? APIRoutes.GET_Ranking_Global : APIRoutes.GET_Ranking_Friends))
+				.data,
 		staleTime: 30 * 1000,
+		// Le classement global peut ne pas encore exister côté serveur : pas d'insistance
+		retry: scope === "global" ? false : 3,
 	});
+	const scopeInfo = SCOPES.find((item) => item.id === scope) ?? SCOPES[0];
 	const me = data?.find((entry) => entry.is_me);
-	const alone = data !== undefined && data.length <= 1;
+	const top = data?.slice(0, 3) ?? [];
+	const rest = data?.slice(3) ?? [];
+	const alone = scope === "friends" && data !== undefined && data.length <= 1;
+	const myRank = me ? rankFor(me.elo) : null;
 
 	return (
 		<ScreenLayout>
 			<div className="lb">
-				<section className="lb-hero">
-					<div>
-						<h1 className="lb-title">
-							Le <span className="lb-hl">classement</span>
-						</h1>
-						<p className="lb-lead">
-							Toi et tes amis, classés par cote Elo. Gagne des duels aléatoires pour grimper : battre plus fort
-							que toi rapporte plus de points.
-						</p>
-					</div>
-					{me && (
-						<div className="lb-me" aria-live="polite">
-							<span className="lb-me__rank">{me.rank}</span>
-							<span className="lb-me__label">
-								{me.rank === 1 ? "Tu es en tête !" : `Ta place sur ${data?.length ?? 0}`}
-							</span>
+				<section className="lb-hero" aria-labelledby="lb-title">
+					{top.length > 0 ? (
+						<Suspense fallback={<PodiumFlat top={top} scope={scope} />}>
+							<Podium3D top={top} scope={scope} reduceMotion={reduceMotion} fallback={<PodiumFlat top={top} scope={scope} />} />
+						</Suspense>
+					) : (
+						<div className="lb-hero__sky" aria-hidden="true" />
+					)}
+
+					<motion.header
+						className="lb-hero__head"
+						initial={reduceMotion ? false : { opacity: 0, y: -16 }}
+						animate={{ opacity: 1, y: 0 }}
+						transition={{ duration: 0.5, delay: 0.2 }}
+					>
+						<div className="lb-card lb-card--title">
+							<h1 id="lb-title" className="lb-title">
+								Le classement
+							</h1>
+							<p className="lb-lead">{scopeInfo.lead}</p>
+							<div className="lb-tabs" role="group" aria-label="Qui afficher">
+								{SCOPES.map((item) => (
+									<button
+										key={item.id}
+										type="button"
+										className={`lb-tab${item.id === scope ? " is-active" : ""}`}
+										aria-pressed={item.id === scope}
+										onClick={() => setScope(item.id)}
+									>
+										{item.icon}
+										{item.label}
+									</button>
+								))}
+							</div>
 						</div>
+						{me && myRank && (
+							<div className="lb-card lb-card--me" aria-live="polite">
+								<span className="lb-me__rank">
+									{me.rank}
+									<sup>{me.rank === 1 ? "er" : "e"}</sup>
+								</span>
+								<span className="lb-me__info">
+									<b>{scope === "friends" ? `Ta place sur ${data?.length ?? 0}` : "Ta place"}</b>
+									<span>
+										{me.elo.toLocaleString("fr-FR")} Elo · {me.league_name}
+									</span>
+								</span>
+							</div>
+						)}
+					</motion.header>
+
+					{isLoading && <p className="lb-state">Milo compte les points…</p>}
+					{isError && (
+						<p className="lb-state lb-state--error">
+							{scope === "global"
+								? "Le classement de tous les joueurs n'est pas encore disponible."
+								: "Impossible de charger le classement pour le moment."}
+						</p>
+					)}
+
+					<motion.div
+						className="lb-hero__cta"
+						initial={reduceMotion ? false : { opacity: 0, y: 16 }}
+						animate={{ opacity: 1, y: 0 }}
+						transition={{ duration: 0.5, delay: 0.6 }}
+					>
+						<button type="button" className="lb-btn" onClick={() => navigate("/duels")}>
+							<Swords size={20} aria-hidden="true" />
+							Lancer un duel
+						</button>
+					</motion.div>
+
+					{top.length > 0 && (
+						<ol className="lb-sr" aria-label="Podium">
+							{top.map((entry, i) => (
+								<li key={entry.user_id}>
+									{PLACE_LABEL[i]} : {displayName(entry, scope)}, {entry.elo} Elo, ligue {entry.league_name}
+								</li>
+							))}
+						</ol>
 					)}
 				</section>
 
-				{isLoading && <p className="lb-state">Milo compte les points…</p>}
-				{isError && <p className="lb-state lb-state--error">Impossible de charger le classement pour le moment.</p>}
+				{myRank && (
+					<section className="lb-progress" aria-label="Ta progression">
+						<img src={rankImage(myRank.current)} alt="" className="lb-progress__badge" draggable={false} />
+						<div className="lb-progress__body">
+							<p className="lb-progress__title">
+								{myRank.next ? (
+									<>
+										Plus que <b>{myRank.pointsToNext} points</b> avant la ligue {myRank.next.name}
+									</>
+								) : (
+									<>Tu es au sommet : ligue {myRank.current.name}</>
+								)}
+							</p>
+							<div className="lb-bar" style={{ "--league": myRank.current.color } as React.CSSProperties}>
+								<motion.span
+									className="lb-bar__fill"
+									initial={reduceMotion ? false : { scaleX: 0 }}
+									animate={{ scaleX: myRank.progress }}
+									transition={{ duration: 1, delay: 0.8, ease: [0.2, 0.8, 0.2, 1] }}
+								/>
+							</div>
+						</div>
+						{myRank.next && (
+							<img src={rankImage(myRank.next)} alt="" className="lb-progress__badge is-next" draggable={false} />
+						)}
+					</section>
+				)}
 
-				{data && (
-					<ol className="lb-list" aria-label="Classement par cote Elo">
-						{data.map((entry, i) => (
-							<motion.li
-								key={entry.user_id}
-								className={`lb-row${entry.is_me ? " is-me" : ""}${entry.rank <= 3 ? " is-podium" : ""}`}
-								initial={reduceMotion ? false : { opacity: 0, y: 12 }}
-								animate={{ opacity: 1, y: 0 }}
-								transition={{ delay: reduceMotion ? 0 : i * 0.04 }}
-								aria-current={entry.is_me ? "true" : undefined}
-							>
-								<span className="lb-row__rank" aria-label={`Rang ${entry.rank}`}>
-									{entry.rank <= 3 ? MEDALS[entry.rank - 1] : entry.rank}
-								</span>
-								<span className="lb-row__avatar" aria-hidden="true">
-									<MiloAvatar
-										equippedMeshNames={entry.equipped_meshes}
-										initials={(entry.first_name || entry.username).slice(0, 1).toUpperCase()}
-									/>
-								</span>
-								<span className="lb-row__name">
-									<b>{entry.is_me ? "Toi" : entry.first_name}</b>
-									<small>@{entry.username}</small>
-								</span>
-								<span className="lb-row__league" title={entry.league_name}>
-									<img src={rankImage(rankById(entry.league_id))} alt="" draggable={false} />
-									<span>{entry.league_name}</span>
-								</span>
-								<span className="lb-row__xp">
-									{entry.elo.toLocaleString("fr-FR")} <small>Elo</small>
-								</span>
-							</motion.li>
-						))}
-					</ol>
+				{rest.length > 0 && (
+					<section className="lb-board" aria-labelledby="lb-board-title">
+						<h2 id="lb-board-title" className="lb-board__title">
+							La suite du classement
+						</h2>
+						<ol className="lb-list" aria-label="Classement par cote Elo, à partir de la 4e place">
+							{rest.map((entry, i) => {
+								const league = rankById(entry.league_id);
+								const progress = rankFor(entry.elo).progress;
+								/// Trou dans le classement (ta place, loin du top global) : séparateur
+								const previous = i === 0 ? top[top.length - 1] : rest[i - 1];
+								const gap = previous !== undefined && entry.rank > previous.rank + 1;
+								return (
+									<React.Fragment key={entry.user_id}>
+									{gap && (
+										<li className="lb-gap" aria-hidden="true">
+											<span />
+										</li>
+									)}
+									<motion.li
+										className={`lb-row${entry.is_me ? " is-me" : ""}`}
+										style={{ "--league": league.color, "--league-edge": league.edge } as React.CSSProperties}
+										initial={reduceMotion ? false : { opacity: 0, y: 18 }}
+										whileInView={{ opacity: 1, y: 0 }}
+										viewport={{ once: true, margin: "-40px" }}
+										transition={{ duration: 0.45, delay: Math.min(i, 6) * 0.05 }}
+										aria-current={entry.is_me ? "true" : undefined}
+									>
+										<span className="lb-row__rank" aria-label={`Rang ${entry.rank}`}>
+											{entry.rank}
+										</span>
+										<span className="lb-row__avatar" aria-hidden="true">
+											<MiloAvatar equippedMeshNames={entry.equipped_meshes} initials={initialOf(entry, scope)} />
+										</span>
+										<span className="lb-row__main">
+											<span className="lb-row__name">
+												<b>{displayName(entry, scope)}</b>
+												{scope === "friends" && <small>@{entry.username}</small>}
+											</span>
+											<span className="lb-bar lb-bar--thin" aria-hidden="true">
+												<motion.span
+													className="lb-bar__fill"
+													initial={reduceMotion ? false : { scaleX: 0 }}
+													whileInView={{ scaleX: progress }}
+													viewport={{ once: true }}
+													transition={{ duration: 0.9, delay: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
+												/>
+											</span>
+										</span>
+										<span className="lb-row__league" title={entry.league_name}>
+											<img src={rankImage(league)} alt="" draggable={false} />
+											<span>{entry.league_name}</span>
+										</span>
+										<span className="lb-row__elo">
+											{entry.elo.toLocaleString("fr-FR")} <small>Elo</small>
+										</span>
+									</motion.li>
+									</React.Fragment>
+								);
+							})}
+						</ol>
+					</section>
 				)}
 
 				{alone && (
 					<div className="lb-empty">
-						<Emoji3D name="trophy" className="lb-empty__icon" />
-						<p>Ajoute des amis pour te mesurer à eux.</p>
+						<p>
+							<b>Le podium t'attend.</b> Ajoute des amis pour te mesurer à eux.
+						</p>
 						<button type="button" className="lb-btn" onClick={() => navigate("/friends")}>
 							<UserPlus size={18} aria-hidden="true" />
 							Trouver des amis

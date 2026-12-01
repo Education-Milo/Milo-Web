@@ -1,7 +1,6 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
 	Bell,
-	ChevronRight,
 	CreditCard,
 	FileText,
 	Flame,
@@ -444,29 +443,6 @@ const Sidebar: React.FC<SidebarProps> = ({
 							</div>
 						)}
 					</nav>
-
-					{/* --- CARTE DU JOUR : rappel des missions, au-dessus du profil --- */}
-					{!isParent && (
-						<button
-							type="button"
-							className={`sb-quest ${missionsRemaining === 0 ? "is-done" : ""}`}
-							onClick={() => navigate(ROUTES.MISSIONS)}
-						>
-							<span className="sb-quest-copy">
-								<span className="sb-quest-eyebrow">Missions du jour</span>
-								<span className="sb-quest-title">
-									{missionsRemaining > 0
-										? `Encore ${missionsRemaining} à faire`
-										: "Tout est bouclé !"}
-								</span>
-								<span className="sb-quest-cta">
-									{missionsRemaining > 0 ? "C'est parti" : "Voir mes missions"}
-									<ChevronRight size={14} strokeWidth={3} />
-								</span>
-							</span>
-							<img src="/landing/milo-reading.webp" alt="" className="sb-quest-milo" draggable={false} />
-						</button>
-					)}
 
 					{/* --- FOOTER --- */}
 					<div className="sb-footer">
