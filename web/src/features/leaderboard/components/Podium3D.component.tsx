@@ -6,6 +6,8 @@ import Canvas from "@shared/components/SafeCanvas.component";
 import { DuelMiloLights, MiloModel, type DuelDance } from "@features/duels/components/DuelMilo3D.component";
 import { DUEL_MILO_FIT_HEIGHT } from "@features/duels/utils/duelMiloFrame";
 import { FIRST_PLACE_CLIP, FIRST_PLACE_LOOP, TROPHY_MESH_NAME } from "@features/my-milo/utils/miloModel";
+import { PoofSmoke } from "@features/my-milo/components/MiloPoof.component";
+import { POOF_TIMING } from "@features/my-milo/utils/miloPoof";
 import { rankById, rankImage } from "@features/duels/components/lobby/duelRanks";
 import { displayName, type RankingEntry, type RankingScope } from "@features/leaderboard/store/leaderboard.model";
 import {
@@ -133,9 +135,20 @@ interface PodiumStepProps {
 	onCheer: () => void;
 }
 
+/// Apparition d'un Milo : un pouf de fumée éclate sur sa marche, et Milo en
+/// jaillit en grandissant avec un rebond et un petit saut (au lieu d'être
+/// affiché d'un coup)
+const APPEAR = { delay: 0.1, duration: 0.55, hop: 0.14, smokeFor: 1.4 };
+
 const PodiumStep: React.FC<PodiumStepProps> = ({ step, entry, scope, reduceMotion, onCheer }) => {
 	const block = useRef<THREE.Group>(null);
 	const top = useRef<THREE.Group>(null);
+	const pop = useRef<THREE.Group>(null);
+	/// Milo est chargé (shaders prêts) : il peut apparaître
+	const modelReady = useRef(false);
+	/// Instant (horloge du canvas) où il apparaît, et départ du nuage
+	const appearAt = useRef<number | null>(null);
+	const poofStart = useRef<number | null>(null);
 	const elapsed = useRef(reduceMotion ? 10 : 0);
 	const numberTexture = useNumberTexture(step.place, step.edge);
 	const [dance, setDance] = useState<DuelDance | null>(null);
@@ -149,10 +162,11 @@ const PodiumStep: React.FC<PodiumStepProps> = ({ step, entry, scope, reduceMotio
 
 	/// Une fois Milo affiché (shaders prêts), il salue / danse
 	const handleReady = useCallback(() => {
+		modelReady.current = true;
 		window.setTimeout(play, reduceMotion ? 0 : 600 + step.delay * 1000);
 	}, [play, step.delay, reduceMotion]);
 
-	useFrame((_, delta) => {
+	useFrame((state, delta) => {
 		elapsed.current += Math.min(delta, 0.1);
 		const t = THREE.MathUtils.clamp((elapsed.current - step.delay) / 0.9, 0, 1);
 		const grow = t === 0 ? 0.001 : Math.max(0.001, easeOutBack(t));
@@ -161,6 +175,26 @@ const PodiumStep: React.FC<PodiumStepProps> = ({ step, entry, scope, reduceMotio
 			top.current.position.y = STAGE_TOP + step.height * grow;
 			top.current.visible = t > 0.55;
 		}
+		/// Marche en place et Milo prêt : pouf, puis Milo jaillit du nuage
+		const now = state.clock.elapsedTime;
+		if (appearAt.current === null && entry && modelReady.current && t > 0.55) {
+			appearAt.current = now;
+			if (!reduceMotion) poofStart.current = now - POOF_TIMING.smokeStart;
+		}
+		if (poofStart.current !== null && now - poofStart.current > APPEAR.smokeFor + POOF_TIMING.smokeStart) {
+			poofStart.current = null;
+		}
+		const g = pop.current;
+		if (!g) return;
+		if (reduceMotion) {
+			g.scale.setScalar(1);
+			g.position.y = 0;
+			return;
+		}
+		const p = appearAt.current === null ? 0 : (now - appearAt.current - APPEAR.delay) / APPEAR.duration;
+		const k = THREE.MathUtils.clamp(p, 0, 1);
+		g.scale.setScalar(p <= 0 ? 0.001 : Math.max(0.001, easeOutBack(k)));
+		g.position.y = MILO_HEIGHT * APPEAR.hop * Math.sin(Math.PI * k);
 	});
 
 	return (
@@ -179,35 +213,38 @@ const PodiumStep: React.FC<PodiumStepProps> = ({ step, entry, scope, reduceMotio
 			</group>
 
 			<group ref={top} visible={reduceMotion}>
+				{entry && !reduceMotion && <PoofSmoke start={poofStart} height={MILO_HEIGHT} />}
 				{entry && (
-					<group
-						scale={MILO_SCALE}
-						onClick={(e) => {
-							e.stopPropagation();
-							play();
-							onCheer();
-						}}
-						onPointerOver={() => {
-							document.body.style.cursor = "pointer";
-						}}
-						onPointerOut={() => {
-							document.body.style.cursor = "";
-						}}
-					>
-						<Suspense fallback={null}>
-							<MiloModel
-								equippedMeshNames={entry.equipped_meshes}
-								state="waiting"
-								dance={dance}
-								facing={step.facing}
-								focusY={-DUEL_MILO_FIT_HEIGHT / 2}
-								onReady={handleReady}
-								gaze={false}
-								idleClip={step.idle}
-								idlePhase={step.phase}
-								hold={step.place === 1 ? FIRST_PLACE_HOLD : undefined}
-							/>
-						</Suspense>
+					<group ref={pop}>
+						<group
+							scale={MILO_SCALE}
+							onClick={(e) => {
+								e.stopPropagation();
+								play();
+								onCheer();
+							}}
+							onPointerOver={() => {
+								document.body.style.cursor = "pointer";
+							}}
+							onPointerOut={() => {
+								document.body.style.cursor = "";
+							}}
+						>
+							<Suspense fallback={null}>
+								<MiloModel
+									equippedMeshNames={entry.equipped_meshes}
+									state="waiting"
+									dance={dance}
+									facing={step.facing}
+									focusY={-DUEL_MILO_FIT_HEIGHT / 2}
+									onReady={handleReady}
+									gaze={false}
+									idleClip={step.idle}
+									idlePhase={step.phase}
+									hold={step.place === 1 ? FIRST_PLACE_HOLD : undefined}
+								/>
+							</Suspense>
+						</group>
 					</group>
 				)}
 				{entry && step.place === 1 && (

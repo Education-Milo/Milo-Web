@@ -316,16 +316,9 @@ const Sidebar: React.FC<SidebarProps> = ({
 
 	return (
 		<>
-			{/* --- BARRE MOBILE : logo + bouton hamburger --- */}
+			{/* --- BARRE MOBILE : bouton hamburger à gauche (le menu s'ouvre de ce
+			    côté), logo à droite --- */}
 			<div className="sb-mobile-topbar">
-				<button
-					type="button"
-					className="sb-mobile-logo-btn"
-					onClick={() => navigate(homePath)}
-					aria-label="Milo, retour à l'accueil"
-				>
-					<img src="/milo-logo.webp" alt="" className="sb-mobile-logo" width={120} height={40} />
-				</button>
 				<button
 					ref={toggleRef}
 					type="button"
@@ -336,6 +329,14 @@ const Sidebar: React.FC<SidebarProps> = ({
 					aria-controls="sb-drawer"
 				>
 					<Menu size={22} aria-hidden="true" />
+				</button>
+				<button
+					type="button"
+					className="sb-mobile-logo-btn"
+					onClick={() => navigate(homePath)}
+					aria-label="Milo, retour à l'accueil"
+				>
+					<img src="/milo-logo.webp" alt="" className="sb-mobile-logo" width={120} height={40} />
 				</button>
 			</div>
 
