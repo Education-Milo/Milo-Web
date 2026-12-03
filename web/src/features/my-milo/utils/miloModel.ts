@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { versioned } from "@shared/utils/assetVersion";
 
 /// Modèle 3D de Milo. Contient les clips : 67, Arrival, Disapointed,
 /// EquipGlasses, EquipTop, Explaining, HatLook, Hello, Idle, Idle2, Idle3,
@@ -13,7 +14,8 @@ import * as THREE from "three";
 /// réduit aux os utiles) : après chaque export depuis Blender, le repasser
 /// dans tools/optimize-milo-glb. Un GLTFLoader créé à la main doit recevoir le
 /// décodeur meshopt (cf. miloAvatar.ts).
-export const MILO_MODEL_PATH = "/MiloV22.glb";
+/// (adresse avec l'empreinte du fichier : chaque export est retéléchargé, cf. versioned)
+export const MILO_MODEL_PATH = versioned("/MiloV22.glb");
 
 /// Clips de lecture (apparition du livre, puis lecture en boucle), et le livre
 /// qu'ils animent. Le livre n'a de sens que pendant ces clips : comme tout

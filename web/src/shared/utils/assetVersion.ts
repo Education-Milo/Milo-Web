@@ -1,0 +1,12 @@
+/// Adresse d'un fichier de public/ avec l'empreinte de son contenu
+/// (« /MiloV22.glb » → « /MiloV22.glb?v=3fa2c1d0 »), calculée par
+/// vite.config.ts pour chaque .glb.
+///
+/// Les modèles 3D sont mis en cache plusieurs jours par les navigateurs et
+/// gardent le même nom d'un export à l'autre : sans empreinte, un navigateur
+/// qui avait déjà chargé le site continuait d'afficher l'ancien modèle. Avec
+/// elle, chaque nouvel export a une nouvelle adresse, téléchargée par tous.
+export function versioned(path: string): string {
+	const version = __ASSET_VERSIONS__[path];
+	return version ? `${path}?v=${version}` : path;
+}

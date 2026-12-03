@@ -1,3 +1,5 @@
+import { versioned } from "@shared/utils/assetVersion";
+
 /// ════════════════════════════════════════════════════════════════════════
 ///  THÈME DE LA SALLE DE CLASSE : le seul endroit à modifier
 /// ════════════════════════════════════════════════════════════════════════
@@ -16,7 +18,7 @@ export const CHRISTMAS_DECOR = {
 	/** Période du mode "auto" (jours inclus) */
 	period: { from: { month: 12, day: 1 }, to: { month: 1, day: 6 } },
 	/** Sapin, guirlandes, cadeaux… exportés depuis r_class_noel.blend */
-	model: "/classroom/noel.glb",
+	model: versioned("/classroom/noel.glb"),
 	/** Les guirlandes lumineuses scintillent (sinon : allumées, fixes) */
 	twinkle: true,
 	/** Quelques flocons tombent doucement dans la classe */
