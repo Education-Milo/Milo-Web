@@ -5,6 +5,7 @@ import * as THREE from "three";
 import Canvas from "@shared/components/SafeCanvas.component";
 import { DuelMiloLights, MiloModel, type DuelDance } from "@features/duels/components/DuelMilo3D.component";
 import { DUEL_MILO_FIT_HEIGHT } from "@features/duels/utils/duelMiloFrame";
+import { FIRST_PLACE_CLIP, FIRST_PLACE_LOOP, TROPHY_MESH_NAME } from "@features/my-milo/utils/miloModel";
 import { rankById, rankImage } from "@features/duels/components/lobby/duelRanks";
 import { displayName, type RankingEntry, type RankingScope } from "@features/leaderboard/store/leaderboard.model";
 import {
@@ -35,13 +36,24 @@ interface Step {
 	facing: "left" | "right" | "front";
 	/// Animation jouée quand le Milo apparaît, puis à chaque clic
 	clip: string;
+	/// Attente de ce Milo et point de départ dans sa boucle : les trois ne
+	/// bougent pas en même temps
+	idle: string;
+	phase: number;
 }
 
 const STEPS: Step[] = [
-	{ place: 1, x: 0, height: 1.3, color: "#FCB218", edge: "#C98A00", delay: 0.75, facing: "front", clip: "67" },
-	{ place: 2, x: -1.75, height: 0.88, color: "#C9D3E2", edge: "#6E7F98", delay: 0.5, facing: "right", clip: "Hello" },
-	{ place: 3, x: 1.75, height: 0.58, color: "#E08A4C", edge: "#9A5221", delay: 0.3, facing: "left", clip: "Hello" },
+	{ place: 1, x: 0, height: 1.3, color: "#FCB218", edge: "#C98A00", delay: 0.75, facing: "front", clip: FIRST_PLACE_CLIP, idle: "Idle", phase: 0 },
+	{ place: 2, x: -1.75, height: 0.88, color: "#C9D3E2", edge: "#6E7F98", delay: 0.5, facing: "right", clip: "Hello", idle: "Idle2", phase: 0.35 },
+	{ place: 3, x: 1.75, height: 0.58, color: "#E08A4C", edge: "#9A5221", delay: 0.3, facing: "left", clip: "Hello", idle: "Idle3", phase: 0.7 },
 ];
+/// Le 1er reçoit son trophée, puis le garde fièrement (boucle de fin du clip)
+const FIRST_PLACE_HOLD = {
+	clip: FIRST_PLACE_CLIP,
+	loopStart: FIRST_PLACE_LOOP.start,
+	loopEnd: FIRST_PLACE_LOOP.end,
+	mesh: TROPHY_MESH_NAME,
+};
 const STEP_WIDTH = 1.6;
 const STEP_DEPTH = 1.35;
 const STAGE_TOP = STAGE.height;
@@ -190,6 +202,10 @@ const PodiumStep: React.FC<PodiumStepProps> = ({ step, entry, scope, reduceMotio
 								facing={step.facing}
 								focusY={-DUEL_MILO_FIT_HEIGHT / 2}
 								onReady={handleReady}
+								gaze={false}
+								idleClip={step.idle}
+								idlePhase={step.phase}
+								hold={step.place === 1 ? FIRST_PLACE_HOLD : undefined}
 							/>
 						</Suspense>
 					</group>
@@ -225,7 +241,7 @@ const PodiumStep: React.FC<PodiumStepProps> = ({ step, entry, scope, reduceMotio
 	);
 };
 
-/// Caméra : arrivée en travelling, puis suit légèrement la souris
+/// Caméra : arrivée en travelling, puis fixe
 const CameraRig: React.FC<{ reduceMotion: boolean }> = ({ reduceMotion }) => {
 	const { camera, size } = useThree();
 	const elapsed = useRef(reduceMotion ? INTRO_SECONDS : 0);
@@ -241,14 +257,12 @@ const CameraRig: React.FC<{ reduceMotion: boolean }> = ({ reduceMotion }) => {
 		return { distance, lookY, y: lookY + distance * 0.14 };
 	}, [size]);
 
-	useFrame((state, delta) => {
+	useFrame((_, delta) => {
 		elapsed.current = Math.min(elapsed.current + Math.min(delta, 0.1), INTRO_SECONDS);
 		const k = 1 - Math.pow(1 - elapsed.current / INTRO_SECONDS, 3);
 		const distance = goal.distance * (1.45 - 0.45 * k);
 		const y = goal.y + (1 - k) * 2.2;
-		const px = reduceMotion ? 0 : state.pointer.x * 0.5;
-		const x = THREE.MathUtils.damp(camera.position.x, px, 2.5, Math.min(delta, 0.1));
-		camera.position.set(x, y, distance);
+		camera.position.set(0, y, distance);
 		camera.lookAt(0, goal.lookY, 0);
 	});
 	return null;
@@ -320,7 +334,8 @@ const Podium3D: React.FC<Podium3DProps> = ({ top, scope, reduceMotion, fallback 
 		<div className="lb-scene3d" aria-hidden="true">
 			<Canvas
 				fallback={fallback}
-				dpr={[1, 1.75]}
+				/* (la scène occupe tout l'écran : résolution plafonnée pour rester fluide) */
+				dpr={[1, 1.5]}
 				camera={{ position: [0, 4, 16], fov: CAMERA_FOV }}
 				gl={{ antialias: true, powerPreference: "high-performance" }}
 			>
@@ -332,8 +347,9 @@ const Podium3D: React.FC<Podium3DProps> = ({ top, scope, reduceMotion, fallback 
 				</Suspense>
 				<Stage />
 				<Bushes spots={BUSHES} />
-				{/* (remontée au changement de vue : la texture est dessinée une fois) */}
-				<Easel key={scope} position={[-4.35, STAGE_TOP, -0.2]} rotationY={0.4} subtitle={scope === "global" ? "de Milo" : "des amis"} />
+				{/* (remontée au changement de vue : la texture est dessinée une fois ; assez
+				    près du podium pour rester entier quand la scène est en plein écran) */}
+				<Easel key={scope} position={[-3.72, STAGE_TOP, -0.4]} rotationY={0.42} subtitle={scope === "global" ? "de Milo" : "des amis"} />
 				<Balloons anchor={[-3.05, STAGE_TOP, -1.25]} balloons={LEFT_BALLOONS} animate={animate} />
 				<Balloons anchor={[3.75, STAGE_TOP, 0.6]} balloons={RIGHT_BALLOONS} animate={animate} />
 				<Pole position={[-POLE_X, STAGE_TOP, POLE_Z]} height={POLE_HEIGHT} />

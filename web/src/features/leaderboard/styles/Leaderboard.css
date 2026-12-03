@@ -1,26 +1,40 @@
-/* Classement : la remise des prix en 3D dans la cour de l'école, puis la
-   progression de l'élève et la suite du classement. Charte : brand.css. */
+/* Classement : la remise des prix en 3D dans la cour de l'école, en plein
+   écran comme l'accueil, puis (en descendant) la progression de l'élève et la
+   suite du classement. Charte : brand.css. */
 .lb {
-	display: grid;
-	gap: 24px;
-	max-width: 1100px;
-	margin: 0 auto;
-	padding: clamp(16px, 2.4vw, 28px) clamp(16px, 3vw, 32px) 72px;
 	font-family: var(--f-text);
 	color: var(--text);
 }
+/* La scène va bord à bord : sans le reset global (chargé avec certaines pages
+   seulement), la marge par défaut du body l'encadrait */
+body:has(.lb) { margin: 0; }
 
-/* ---------- La scène ---------- */
+/* ---------- La scène : tout l'écran à côté du menu ---------- */
 .lb-hero {
 	position: relative;
 	isolation: isolate;
 	overflow: hidden;
-	height: clamp(500px, 72vh, 700px);
-	border-radius: 32px;
+	height: 100vh;
+	height: 100dvh;
+	min-height: 520px;
+	/* Bas arrondi posé sur la page, comme une scène */
+	border-radius: 0 0 40px 40px;
 	/* Ciel du décor, visible le temps que la 3D démarre */
 	background: linear-gradient(180deg, #5FB4F0 0%, #BFE4FA 62%, #8DBB52 62%, #7FAE47 100%);
 	box-shadow: 0 8px 0 #6E9A3C, 0 26px 50px -24px rgba(42, 24, 16, 0.45);
 }
+
+/* ---------- Sous la scène ---------- */
+.lb-body {
+	display: grid;
+	gap: 24px;
+	max-width: 1100px;
+	margin: 0 auto;
+	padding: 36px clamp(16px, 3vw, 32px) 72px;
+	/* (le bouton « La suite » y fait défiler : le haut ne colle pas au bord) */
+	scroll-margin-top: 8px;
+}
+.lb-body:empty { display: none; }
 .lb-scene3d,
 .lb-hero__sky { position: absolute; inset: 0; }
 .lb-scene3d canvas { touch-action: pan-y; }
@@ -28,9 +42,9 @@
 .lb-hero__head {
 	position: absolute;
 	z-index: 30;
-	top: 16px;
-	left: 16px;
-	right: 16px;
+	top: clamp(16px, 2.4vw, 28px);
+	left: clamp(16px, 2.4vw, 28px);
+	right: clamp(16px, 2.4vw, 28px);
 	display: flex;
 	flex-wrap: wrap;
 	align-items: flex-start;
@@ -105,9 +119,36 @@
 	position: absolute;
 	z-index: 30;
 	left: 50%;
-	bottom: 18px;
+	bottom: clamp(18px, 3vh, 32px);
 	translate: -50% 0;
+	display: grid;
+	justify-items: center;
+	gap: 10px;
 }
+/* Invitation à descendre vers la suite du classement */
+.lb-more {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 36px;
+	padding: 0 14px 0 16px;
+	border: 0;
+	border-radius: 999px;
+	background: rgba(255, 252, 246, 0.88);
+	color: var(--milo-encre);
+	font: inherit;
+	font-size: 0.875rem;
+	font-weight: 700;
+	white-space: nowrap;
+	cursor: pointer;
+	box-shadow: 0 3px 0 rgba(42, 24, 16, 0.14);
+	transition: background 0.2s ease, transform 0.15s ease;
+}
+.lb-more svg { animation: lb-nudge 1.8s ease-in-out infinite; }
+.lb-more:hover { background: #fff; transform: translateY(-1px); }
+.lb-more:focus-visible { outline: 3px solid var(--milo-vert); outline-offset: 2px; }
+@keyframes lb-nudge { 0%, 100% { translate: 0 0; } 50% { translate: 0 3px; } }
+@media (prefers-reduced-motion: reduce) { .lb-more svg { animation: none; } }
 
 /* Plaques de nom au-dessus de chaque Milo (DOM synchronisé avec la 3D) */
 .lb-plate {
@@ -366,8 +407,14 @@
 	white-space: nowrap;
 }
 
+/* Sous la barre mobile fixe de 64px */
+@media (max-width: 768px) {
+	.lb-hero { height: calc(100vh - 64px); height: calc(100dvh - 64px); }
+}
+
 @media (max-width: 640px) {
-	.lb-hero { height: 600px; border-radius: 26px; }
+	.lb-hero { min-height: 480px; border-radius: 0 0 28px 28px; }
+	.lb-body { padding-top: 28px; }
 	.lb-hero__head { top: 10px; left: 10px; right: 10px; gap: 8px; }
 	.lb-card { padding: 10px 14px; border-radius: 18px; }
 	.lb-card--title { flex: 1 1 auto; }

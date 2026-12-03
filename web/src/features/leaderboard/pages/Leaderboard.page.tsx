@@ -2,7 +2,7 @@ import React, { lazy, Suspense } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { motion, useReducedMotion } from "framer-motion";
-import { Globe2, Swords, UserPlus, Users } from "lucide-react";
+import { ChevronDown, Globe2, Swords, UserPlus, Users } from "lucide-react";
 import APIAxios, { APIRoutes } from "@api/axios.api";
 import ScreenLayout from "@shared/components/ScreenLayout.component";
 import MiloAvatar from "@shared/components/MiloAvatar.component";
@@ -76,6 +76,10 @@ const LeaderboardPage: React.FC = () => {
 	const rest = data?.slice(3) ?? [];
 	const alone = scope === "friends" && data !== undefined && data.length <= 1;
 	const myRank = me ? rankFor(me.elo) : null;
+	/// Il y a de quoi lire sous la scène : on invite à descendre
+	const hasBelow = Boolean(myRank) || rest.length > 0 || alone;
+	const scrollToRest = () =>
+		document.getElementById("lb-suite")?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
 
 	return (
 		<ScreenLayout>
@@ -150,6 +154,12 @@ const LeaderboardPage: React.FC = () => {
 							<Swords size={20} aria-hidden="true" />
 							Lancer un duel
 						</button>
+						{hasBelow && (
+							<button type="button" className="lb-more" onClick={scrollToRest}>
+								{rest.length > 0 ? "La suite du classement" : "Ta progression"}
+								<ChevronDown size={18} aria-hidden="true" />
+							</button>
+						)}
 					</motion.div>
 
 					{top.length > 0 && (
@@ -163,109 +173,112 @@ const LeaderboardPage: React.FC = () => {
 					)}
 				</section>
 
-				{myRank && (
-					<section className="lb-progress" aria-label="Ta progression">
-						<img src={rankImage(myRank.current)} alt="" className="lb-progress__badge" draggable={false} />
-						<div className="lb-progress__body">
-							<p className="lb-progress__title">
-								{myRank.next ? (
-									<>
-										Plus que <b>{myRank.pointsToNext} points</b> avant la ligue {myRank.next.name}
-									</>
-								) : (
-									<>Tu es au sommet : ligue {myRank.current.name}</>
-								)}
-							</p>
-							<div className="lb-bar" style={{ "--league": myRank.current.color } as React.CSSProperties}>
-								<motion.span
-									className="lb-bar__fill"
-									initial={reduceMotion ? false : { scaleX: 0 }}
-									animate={{ scaleX: myRank.progress }}
-									transition={{ duration: 1, delay: 0.8, ease: [0.2, 0.8, 0.2, 1] }}
-								/>
-							</div>
-						</div>
-						{myRank.next && (
-							<img src={rankImage(myRank.next)} alt="" className="lb-progress__badge is-next" draggable={false} />
-						)}
-					</section>
-				)}
-
-				{rest.length > 0 && (
-					<section className="lb-board" aria-labelledby="lb-board-title">
-						<h2 id="lb-board-title" className="lb-board__title">
-							La suite du classement
-						</h2>
-						<ol className="lb-list" aria-label="Classement par cote Elo, à partir de la 4e place">
-							{rest.map((entry, i) => {
-								const league = rankById(entry.league_id);
-								const progress = rankFor(entry.elo).progress;
-								/// Trou dans le classement (ta place, loin du top global) : séparateur
-								const previous = i === 0 ? top[top.length - 1] : rest[i - 1];
-								const gap = previous !== undefined && entry.rank > previous.rank + 1;
-								return (
-									<React.Fragment key={entry.user_id}>
-									{gap && (
-										<li className="lb-gap" aria-hidden="true">
-											<span />
-										</li>
+				{/* Sous la scène : la progression de l'élève et la suite du classement */}
+				<div className="lb-body" id="lb-suite">
+					{myRank && (
+						<section className="lb-progress" aria-label="Ta progression">
+							<img src={rankImage(myRank.current)} alt="" className="lb-progress__badge" draggable={false} />
+							<div className="lb-progress__body">
+								<p className="lb-progress__title">
+									{myRank.next ? (
+										<>
+											Plus que <b>{myRank.pointsToNext} points</b> avant la ligue {myRank.next.name}
+										</>
+									) : (
+										<>Tu es au sommet : ligue {myRank.current.name}</>
 									)}
-									<motion.li
-										className={`lb-row${entry.is_me ? " is-me" : ""}`}
-										style={{ "--league": league.color, "--league-edge": league.edge } as React.CSSProperties}
-										initial={reduceMotion ? false : { opacity: 0, y: 18 }}
-										whileInView={{ opacity: 1, y: 0 }}
-										viewport={{ once: true, margin: "-40px" }}
-										transition={{ duration: 0.45, delay: Math.min(i, 6) * 0.05 }}
-										aria-current={entry.is_me ? "true" : undefined}
-									>
-										<span className="lb-row__rank" aria-label={`Rang ${entry.rank}`}>
-											{entry.rank}
-										</span>
-										<span className="lb-row__avatar" aria-hidden="true">
-											<MiloAvatar equippedMeshNames={entry.equipped_meshes} initials={initialOf(entry, scope)} />
-										</span>
-										<span className="lb-row__main">
-											<span className="lb-row__name">
-												<b>{displayName(entry, scope)}</b>
-												{scope === "friends" && <small>@{entry.username}</small>}
-											</span>
-											<span className="lb-bar lb-bar--thin" aria-hidden="true">
-												<motion.span
-													className="lb-bar__fill"
-													initial={reduceMotion ? false : { scaleX: 0 }}
-													whileInView={{ scaleX: progress }}
-													viewport={{ once: true }}
-													transition={{ duration: 0.9, delay: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
-												/>
-											</span>
-										</span>
-										<span className="lb-row__league" title={entry.league_name}>
-											<img src={rankImage(league)} alt="" draggable={false} />
-											<span>{entry.league_name}</span>
-										</span>
-										<span className="lb-row__elo">
-											{entry.elo.toLocaleString("fr-FR")} <small>Elo</small>
-										</span>
-									</motion.li>
-									</React.Fragment>
-								);
-							})}
-						</ol>
-					</section>
-				)}
+								</p>
+								<div className="lb-bar" style={{ "--league": myRank.current.color } as React.CSSProperties}>
+									<motion.span
+										className="lb-bar__fill"
+										initial={reduceMotion ? false : { scaleX: 0 }}
+										animate={{ scaleX: myRank.progress }}
+										transition={{ duration: 1, delay: 0.8, ease: [0.2, 0.8, 0.2, 1] }}
+									/>
+								</div>
+							</div>
+							{myRank.next && (
+								<img src={rankImage(myRank.next)} alt="" className="lb-progress__badge is-next" draggable={false} />
+							)}
+						</section>
+					)}
 
-				{alone && (
-					<div className="lb-empty">
-						<p>
-							<b>Le podium t'attend.</b> Ajoute des amis pour te mesurer à eux.
-						</p>
-						<button type="button" className="lb-btn" onClick={() => navigate("/friends")}>
-							<UserPlus size={18} aria-hidden="true" />
-							Trouver des amis
-						</button>
-					</div>
-				)}
+					{rest.length > 0 && (
+						<section className="lb-board" aria-labelledby="lb-board-title">
+							<h2 id="lb-board-title" className="lb-board__title">
+								La suite du classement
+							</h2>
+							<ol className="lb-list" aria-label="Classement par cote Elo, à partir de la 4e place">
+								{rest.map((entry, i) => {
+									const league = rankById(entry.league_id);
+									const progress = rankFor(entry.elo).progress;
+									/// Trou dans le classement (ta place, loin du top global) : séparateur
+									const previous = i === 0 ? top[top.length - 1] : rest[i - 1];
+									const gap = previous !== undefined && entry.rank > previous.rank + 1;
+									return (
+										<React.Fragment key={entry.user_id}>
+										{gap && (
+											<li className="lb-gap" aria-hidden="true">
+												<span />
+											</li>
+										)}
+										<motion.li
+											className={`lb-row${entry.is_me ? " is-me" : ""}`}
+											style={{ "--league": league.color, "--league-edge": league.edge } as React.CSSProperties}
+											initial={reduceMotion ? false : { opacity: 0, y: 18 }}
+											whileInView={{ opacity: 1, y: 0 }}
+											viewport={{ once: true, margin: "-40px" }}
+											transition={{ duration: 0.45, delay: Math.min(i, 6) * 0.05 }}
+											aria-current={entry.is_me ? "true" : undefined}
+										>
+											<span className="lb-row__rank" aria-label={`Rang ${entry.rank}`}>
+												{entry.rank}
+											</span>
+											<span className="lb-row__avatar" aria-hidden="true">
+												<MiloAvatar equippedMeshNames={entry.equipped_meshes} initials={initialOf(entry, scope)} />
+											</span>
+											<span className="lb-row__main">
+												<span className="lb-row__name">
+													<b>{displayName(entry, scope)}</b>
+													{scope === "friends" && <small>@{entry.username}</small>}
+												</span>
+												<span className="lb-bar lb-bar--thin" aria-hidden="true">
+													<motion.span
+														className="lb-bar__fill"
+														initial={reduceMotion ? false : { scaleX: 0 }}
+														whileInView={{ scaleX: progress }}
+														viewport={{ once: true }}
+														transition={{ duration: 0.9, delay: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
+													/>
+												</span>
+											</span>
+											<span className="lb-row__league" title={entry.league_name}>
+												<img src={rankImage(league)} alt="" draggable={false} />
+												<span>{entry.league_name}</span>
+											</span>
+											<span className="lb-row__elo">
+												{entry.elo.toLocaleString("fr-FR")} <small>Elo</small>
+											</span>
+										</motion.li>
+										</React.Fragment>
+									);
+								})}
+							</ol>
+						</section>
+					)}
+
+					{alone && (
+						<div className="lb-empty">
+							<p>
+								<b>Le podium t'attend.</b> Ajoute des amis pour te mesurer à eux.
+							</p>
+							<button type="button" className="lb-btn" onClick={() => navigate("/friends")}>
+								<UserPlus size={18} aria-hidden="true" />
+								Trouver des amis
+							</button>
+						</div>
+					)}
+				</div>
 			</div>
 		</ScreenLayout>
 	);

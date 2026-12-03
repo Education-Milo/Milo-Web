@@ -27,6 +27,9 @@ import {
 } from "@features/exercices/data/miloQcm.animations";
 import { useMiloGaze } from "@features/landing/hooks/useMiloGaze";
 
+/// Avance (s) avec laquelle la boucle d'un clip `hold` est relancée
+const HOLD_WRAP_MARGIN = 0.25;
+
 /// Même cadrage que le Milo du QCM : haut du corps, focale longue
 const FIT_HEIGHT = DUEL_MILO_FIT_HEIGHT;
 const CAMERA_FOV = DUEL_MILO_FOV;
@@ -71,6 +74,10 @@ export function MiloModel({
 	onReady,
 	focusY = FOCUS_Y,
 	spinRef,
+	gaze = true,
+	idleClip,
+	idlePhase = 0,
+	hold,
 }: Omit<DuelMilo3DProps, "className" | "onReady" | "mountDelayMs" | "maxDpr"> & {
 	onReady: () => void;
 	/// Hauteur visée par la caméra (par défaut : le haut du corps ; plus bas
@@ -79,6 +86,16 @@ export function MiloModel({
 	/// Rotation ajoutée (radians), lue à chaque image : on fait tourner Milo
 	/// à la souris sans rendre la scène à nouveau
 	spinRef?: { current: number };
+	/// Il suit le curseur des yeux (false : il garde le regard de ses animations)
+	gaze?: boolean;
+	/// Attente jouée d'abord (Idle, Idle2, Idle3) et point de départ dans sa
+	/// boucle (0-1) : plusieurs Milo côte à côte ne bougent plus en même temps
+	idleClip?: string;
+	idlePhase?: number;
+	/// Clip qui ne se termine pas : une fois joué (comme danse), Milo reste dans
+	/// sa boucle finale au lieu de revenir à l'attente, et `mesh` (l'objet qu'il
+	/// tient dans ce clip) n'est affiché que pendant ce clip
+	hold?: { clip: string; loopStart: number; loopEnd: number; mesh?: string };
 }) {
 	const group = useRef<THREE.Group>(null);
 	const baseRotationY = facing === "left" ? -0.35 : facing === "front" ? 0 : 0.35;
@@ -87,13 +104,16 @@ export function MiloModel({
 	const { scene, animations } = useMiloInstance();
 	const { actions, mixer } = useAnimations(animations, scene);
 	/// Il suit le curseur des yeux (carte d'ami, bulle, cabine d'essayage, duel)
-	useMiloGaze(scene, true);
+	useMiloGaze(scene, gaze);
 	const { invalidate, gl, camera, scene: root } = useThree();
 
 	const currentRef = useRef<THREE.AnimationAction | null>(null);
 	/// Action "one-shot" en cours (réaction ou danse)
 	const oneShotRef = useRef<THREE.AnimationAction | null>(null);
 	const lastDanceSeqRef = useRef<number>(0);
+	/// Clip `hold` en cours : il boucle sur sa fin et ne se termine jamais
+	const holdRef = useRef<THREE.AnimationAction | null>(null);
+	const holdMesh = useMemo(() => (hold?.mesh && scene ? (scene.getObjectByName(hold.mesh) ?? null) : null), [hold?.mesh, scene]);
 
 	useMemo(() => {
 		if (scene) prepareMiloScene(scene);
@@ -128,9 +148,10 @@ export function MiloModel({
 
 	const idleAction = useCallback(
 		() =>
+			(idleClip ? findAction(actions, idleClip) : null) ??
 			findFirstAction(actions, MILO_QCM_CLIPS.waiting) ??
 			findAction(actions, Object.keys(actions)[0] ?? ""),
-		[actions],
+		[actions, idleClip],
 	);
 
 	/// Réaction à une réponse, ou null si aucun clip candidat n'existe. Pas de
@@ -177,6 +198,8 @@ export function MiloModel({
 				next.clampWhenFinished = false;
 			}
 			next.play();
+			/// Première attente : chaque Milo part d'un point différent de sa boucle
+			if (!prev && !once && idlePhase) next.time = (next.getClip().duration * idlePhase) % next.getClip().duration;
 
 			if (prev && prev !== next) {
 				next.crossFadeFrom(prev, MILO_QCM_CROSSFADE, false);
@@ -186,7 +209,7 @@ export function MiloModel({
 			currentRef.current = next;
 			invalidate();
 		},
-		[invalidate],
+		[invalidate, idlePhase],
 	);
 
 	/// Réaction à la réponse : prioritaire sur une danse en cours
@@ -220,10 +243,11 @@ export function MiloModel({
 		if (oneShotRef.current) return; // réaction en cours : on ignore
 		const action = resolveAction(dance.clip);
 		if (!action) return; // clip absent du modèle : pas de saut d'animation
+		holdRef.current = hold && dance.clip === hold.clip ? action : null;
 		oneShotRef.current = action;
 		setBusy(true);
 		fadeTo(action, true);
-	}, [dance, actions, resolveAction, fadeTo, setBusy]);
+	}, [dance, actions, resolveAction, fadeTo, setBusy, hold]);
 
 	/// Fin d'un one-shot : retour à l'attente, Milo redevient disponible
 	useEffect(() => {
@@ -278,6 +302,16 @@ export function MiloModel({
 		/// dernière frame — et, s'il restait une réaction en cours, plus aucune
 		/// émote acceptée. On repart de l'attente.
 		const current = currentRef.current;
+		/// Clip `hold` : sa boucle finale est rejouée sans fin, l'objet tenu
+		/// n'est visible que pendant lui (accessoire masqué partout ailleurs)
+		const holding = Boolean(hold && current && current === holdRef.current);
+		/// (relancée un peu avant sa fin : la boucle peut finir avec le clip, qui
+		/// serait alors « terminé » avant d'avoir été relancé ; la boucle étant
+		/// périodique, la pose est la même)
+		if (holding && hold && current && current.time >= hold.loopEnd - HOLD_WRAP_MARGIN) {
+			current.time -= hold.loopEnd - hold.loopStart;
+		}
+		if (holdMesh) holdMesh.visible = holding;
 		if (current && !current.isRunning()) {
 			if (oneShotRef.current) {
 				oneShotRef.current = null;

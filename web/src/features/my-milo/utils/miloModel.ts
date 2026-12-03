@@ -2,7 +2,7 @@ import * as THREE from "three";
 
 /// Modèle 3D de Milo. Contient les clips : 67, Arrival, Disapointed,
 /// EquipGlasses, EquipTop, Explaining, HatLook, Hello, Idle, Idle2, Idle3,
-/// Point, Read, ReadLoop, Success, Thinking, Walk, writingBoard.
+/// Point, Read, ReadLoop, Success, Thinking, Walk, writingBoard, FirstClassment.
 /// (Walk : un cycle de marche en boucle ; Point : Milo montre la porte de la
 /// classe du doigt, à sa gauche. Tous deux joués par l'accueil.
 /// Read : Milo fait apparaître un livre bleu au logo de Milo et l'ouvre ;
@@ -31,6 +31,16 @@ export const BOOK_MESH_NAME = "livre";
 /// il écrirait dans le vide. La craie n'est pas dans le .glb : la salle de
 /// classe l'ajoute dans sa main gauche (cf. ChalkFx).
 export const WRITING_CLIP = "writingBoard";
+
+/// Le 1er du classement reçoit son trophée (podium) : il apparaît entre ses
+/// mains, Milo bondit de joie en le soulevant, le secoue, puis le garde
+/// fièrement contre lui. La fin du clip est une boucle sans raccord, rejouée
+/// tant qu'il est sur le podium. Le trophée est un maillage du .glb, accroché
+/// à son propre os : traité en accessoire, il n'est affiché que pendant ce clip.
+export const FIRST_PLACE_CLIP = "FirstClassment";
+export const TROPHY_MESH_NAME = "trophee";
+/// Boucle de la pose fière, en secondes (24 images/s)
+export const FIRST_PLACE_LOOP = { start: 60 / 24, end: 108 / 24 } as const;
 /// Repères du clip, en secondes (24 images/s)
 export const WRITING_TIMES = {
 	/// La craie apparaît dans sa main / disparaît
