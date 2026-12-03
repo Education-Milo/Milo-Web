@@ -29,7 +29,9 @@ if prev_mode != "OBJECT":
 prev_action, prev_slot = ad.action, ad.action_slot
 prev_sel = [o for o in vl.objects if o.select_get()]
 prev_active = vl.objects.active
-hidden = [c for c in rig.children_recursive if c.name in vl.objects and c.hide_get()]
+# (le rig lui-même peut être masqué dans la vue : masqué, il ne serait pas
+# sélectionné, et le .glb partirait sans squelette ni animations)
+hidden = [c for c in [rig, *rig.children_recursive] if c.name in vl.objects and c.hide_get()]
 try:
     for c in hidden:
         c.hide_set(False)
@@ -60,3 +62,5 @@ finally:
         bpy.ops.object.mode_set(mode="POSE")
 
 result = {"out": OUT, "size": os.path.getsize(OUT), "rehidden": len(hidden)}
+if result["size"] < 6_000_000:
+    raise RuntimeError(f"Export suspect ({result['size']} octets) : squelette ou animations manquants ?")
