@@ -5,7 +5,9 @@ import {
 	cloudsTexture,
 	glowTexture,
 	grassTexture,
+	moonTexture,
 	skyTexture,
+	starsTexture,
 } from "@features/home/components/miloSchool/miloSchool.textures";
 
 /// Décor de la remise des prix, dans la cour de l'école de Milo : mêmes
@@ -159,11 +161,24 @@ function boardTexture(subtitle: string) {
 
 /* ============================================================== CIEL, ARBRES, PELOUSE */
 
-export const Backdrop: React.FC<{ animate: boolean }> = ({ animate }) => {
+/// Poids des trois ciels (jour, crépuscule, nuit) pour un niveau de nuit 0..1,
+/// comme l'accueil : le crépuscule n'existe qu'entre les deux
+function skyWeights(night: number) {
+	const day = THREE.MathUtils.clamp(1 - night * 2, 0, 1);
+	const deep = THREE.MathUtils.clamp(night * 2 - 1, 0, 1);
+	return { day, dusk: 1 - day - deep, night: deep };
+}
+
+/** Ciel (jour, crépuscule ou nuit étoilée, selon l'heure), lisière lointaine, pelouse */
+export const Backdrop: React.FC<{ animate: boolean; night: number }> = ({ animate, night }) => {
 	const t = useOwnedTextures(() => ({
-		sky: skyTexture("day"),
+		day: skyTexture("day"),
+		dusk: skyTexture("dusk"),
+		night: skyTexture("night"),
+		stars: starsTexture(),
 		clouds: cloudsTexture(),
 		glow: glowTexture(),
+		moon: moonTexture(),
 		grass: grassTexture(),
 	}));
 	const trees = useLoader(THREE.TextureLoader, "/classroom/exterieur/arbres.webp");
@@ -172,36 +187,296 @@ export const Backdrop: React.FC<{ animate: boolean }> = ({ animate }) => {
 		trees.wrapS = THREE.RepeatWrapping;
 		trees.repeat.x = 1.4;
 	}, [trees]);
+	const weights = skyWeights(night);
+	/// Opacité des trois ciels superposés ; un ciel caché par un ciel opaque
+	/// posé devant, ou transparent, n'est pas dessiné (chacun couvre l'écran)
+	const skyOpacity = [1, weights.dusk + weights.night, weights.night];
+	const skyShown = skyOpacity.map((o, i) => o > 0.003 && !skyOpacity.slice(i + 1).some((after) => after >= 0.999));
+	const starsMat = useRef<THREE.MeshBasicMaterial>(null);
+	const treeTint = useMemo(() => new THREE.Color("#FFFFFF").lerp(new THREE.Color("#33406E"), night * 0.85), [night]);
 
-	useFrame((_, delta) => {
-		if (animate) t.clouds.offset.x = (t.clouds.offset.x + Math.min(delta, 0.1) * 0.004) % 1;
+	useFrame(({ clock }, delta) => {
+		if (!animate) return;
+		t.clouds.offset.x = (t.clouds.offset.x + Math.min(delta, 0.1) * 0.004) % 1;
+		if (starsMat.current) starsMat.current.opacity = weights.night * (0.8 + 0.2 * Math.sin(clock.elapsedTime * 1.7));
 	});
 
 	return (
 		<group>
-			<mesh position={[0, 9, -16]} renderOrder={-10}>
-				<planeGeometry args={[90, 34]} />
-				<meshBasicMaterial map={t.sky} depthWrite={false} toneMapped={false} />
+			{(["day", "dusk", "night"] as const).map((kind, i) => (
+				<mesh key={kind} position={[0, 9, -16 + i * 0.01]} renderOrder={-12 + i} visible={skyShown[i]}>
+					<planeGeometry args={[90, 34]} />
+					<meshBasicMaterial
+						map={t[kind]}
+						transparent={i > 0}
+						opacity={skyOpacity[i]}
+						depthWrite={false}
+						toneMapped={false}
+					/>
+				</mesh>
+			))}
+			<mesh position={[0, 10, -15.9]} renderOrder={-9} visible={weights.night > 0.003}>
+				<planeGeometry args={[90, 18]} />
+				<meshBasicMaterial ref={starsMat} map={t.stars} transparent opacity={weights.night} depthWrite={false} toneMapped={false} />
 			</mesh>
-			<sprite position={[-6.5, 8.2, -15.5]} scale={[4.2, 4.2, 1]} renderOrder={-9}>
-				<spriteMaterial map={t.glow} color="#FFF0B0" transparent opacity={0.85} depthWrite={false} toneMapped={false} />
+			{/* Soleil le jour, croissant de lune la nuit */}
+			<sprite position={[-6.5, 8.2, -15.5]} scale={[4.2, 4.2, 1]} renderOrder={-8}>
+				<spriteMaterial
+					map={t.glow}
+					color={night > 0.5 ? "#C9D4FF" : "#FFF0B0"}
+					transparent
+					opacity={0.85 - Math.abs(night - 0.5) * 0.4}
+					depthWrite={false}
+					toneMapped={false}
+				/>
 			</sprite>
-			<mesh position={[-6.5, 8.2, -15.4]} renderOrder={-8}>
+			<mesh position={[-6.5, 8.2, -15.4]} renderOrder={-7} visible={weights.night < 0.997}>
 				<circleGeometry args={[0.75, 32]} />
-				<meshBasicMaterial color="#FFE27A" depthWrite={false} toneMapped={false} />
+				<meshBasicMaterial color="#FFE27A" transparent opacity={1 - weights.night} depthWrite={false} toneMapped={false} />
 			</mesh>
-			<mesh position={[0, 7.4, -15.2]} renderOrder={-7}>
+			<sprite position={[-6.5, 8.2, -15.35]} scale={[2, 2, 1]} renderOrder={-6} visible={weights.night > 0.003}>
+				<spriteMaterial map={t.moon} transparent opacity={weights.night} depthWrite={false} toneMapped={false} />
+			</sprite>
+			<mesh position={[0, 7.4, -15.2]} renderOrder={-5}>
 				<planeGeometry args={[90, 12]} />
-				<meshBasicMaterial map={t.clouds} transparent opacity={0.95} depthWrite={false} toneMapped={false} />
+				<meshBasicMaterial
+					map={t.clouds}
+					transparent
+					opacity={0.95 - weights.night * 0.75}
+					color={night > 0.5 ? "#8E96C8" : "#FFFFFF"}
+					depthWrite={false}
+					toneMapped={false}
+				/>
 			</mesh>
-			<mesh position={[0, 2.1, -11]} renderOrder={-6}>
-				<planeGeometry args={[60, 6.4]} />
-				<meshBasicMaterial map={trees} transparent depthWrite={false} toneMapped={false} />
+			<mesh position={[0, 2.1, -12.5]} renderOrder={-4}>
+				<planeGeometry args={[70, 6.4]} />
+				<meshBasicMaterial map={trees} color={treeTint} transparent depthWrite={false} toneMapped={false} />
 			</mesh>
 			<mesh rotation-x={-Math.PI / 2} position={[0, 0, -2]}>
 				<planeGeometry args={[80, 30]} />
 				<meshStandardMaterial map={t.grass} roughness={1} />
 			</mesh>
+		</group>
+	);
+};
+
+/* ============================================================== FORÊT */
+
+/// Arbres en volume derrière l'estrade : feuillus ronds et sapins, plus
+/// sombres et plus bleutés au loin (profondeur). Tout est instancié : trois
+/// appels de dessin pour toute la forêt.
+const FOREST_GREENS = ["#3F7A30", "#4E8F3A", "#5FA046", "#356B2A", "#6DB24F"];
+const PINE_GREENS = ["#2E6B3A", "#2A5F35", "#367A43"];
+const TRUNK = "#7A4E2D";
+
+export const Forest: React.FC = () => {
+	const trunkRef = useRef<THREE.InstancedMesh>(null);
+	const leafRef = useRef<THREE.InstancedMesh>(null);
+	const pineRef = useRef<THREE.InstancedMesh>(null);
+	const { trunks, leaves, pines } = useMemo(() => {
+		const r = seeded(77);
+		const tr: { p: THREE.Vector3; s: THREE.Vector3 }[] = [];
+		const lf: { p: THREE.Vector3; s: number; c: THREE.Color }[] = [];
+		const pn: { p: THREE.Vector3; s: THREE.Vector3; c: THREE.Color }[] = [];
+		const far = new THREE.Color("#5B7FA0");
+		/// Trois rangées, du plus proche au plus loin ; le centre (derrière le
+		/// podium) est laissé plus loin pour que le podium ressorte
+		const rows = [
+			{ z: -5.2, gap: 2.4, scale: 0.85 },
+			{ z: -7.2, gap: 2.0, scale: 1.0 },
+			{ z: -9.4, gap: 1.7, scale: 1.15 },
+		];
+		rows.forEach((row, ri) => {
+			for (let x = -15; x <= 15; x += row.gap) {
+				const px = x + (r() - 0.5) * row.gap * 0.6;
+				const pz = row.z + (r() - 0.5) * 0.9;
+				if (ri === 0 && Math.abs(px) < 5.8) continue;
+				if (ri === 1 && Math.abs(px) < 2.6) continue;
+				const size = row.scale * (0.8 + r() * 0.45);
+				const depth = THREE.MathUtils.clamp((-pz - 5) / 6, 0, 1) * 0.45;
+				const trunkH = size * (0.75 + r() * 0.35);
+				tr.push({ p: new THREE.Vector3(px, trunkH / 2, pz), s: new THREE.Vector3(size * 0.13, trunkH, size * 0.13) });
+				if (r() < 0.38) {
+					/// Sapin : trois cônes empilés
+					const green = PINE_GREENS[Math.floor(r() * PINE_GREENS.length)];
+					for (let k = 0; k < 3; k++) {
+						const rad = size * (1.0 - k * 0.24);
+						const h = size * 1.15;
+						pn.push({
+							p: new THREE.Vector3(px, trunkH * 0.7 + k * size * 0.62 + h / 2, pz),
+							s: new THREE.Vector3(rad, h, rad),
+							c: new THREE.Color(green).lerp(far, depth),
+						});
+					}
+				} else {
+					/// Feuillu : une grosse boule et deux plus petites
+					const main = size * (0.95 + r() * 0.25);
+					const top = trunkH + main * 0.75;
+					const blobs: [number, number, number, number][] = [
+						[0, top, 0, main],
+						[-main * 0.6, top - main * 0.25, 0.1, main * 0.7],
+						[main * 0.58, top - main * 0.18, -0.1, main * 0.68],
+					];
+					for (const [dx, y, dz, s] of blobs) {
+						const green = FOREST_GREENS[Math.floor(r() * FOREST_GREENS.length)];
+						lf.push({ p: new THREE.Vector3(px + dx, y, pz + dz), s, c: new THREE.Color(green).lerp(far, depth) });
+					}
+				}
+			}
+		});
+		return { trunks: tr, leaves: lf, pines: pn };
+	}, []);
+
+	useEffect(() => {
+		const m = new THREE.Matrix4();
+		const q = new THREE.Quaternion();
+		const trunkColor = new THREE.Color(TRUNK);
+		const t = trunkRef.current;
+		if (t) {
+			trunks.forEach((item, i) => {
+				t.setMatrixAt(i, m.compose(item.p, q, item.s));
+				t.setColorAt(i, trunkColor);
+			});
+			t.instanceMatrix.needsUpdate = true;
+			if (t.instanceColor) t.instanceColor.needsUpdate = true;
+			t.computeBoundingSphere();
+		}
+		const l = leafRef.current;
+		if (l) {
+			leaves.forEach((item, i) => {
+				l.setMatrixAt(i, m.compose(item.p, q, new THREE.Vector3(item.s, item.s * 0.9, item.s)));
+				l.setColorAt(i, item.c);
+			});
+			l.instanceMatrix.needsUpdate = true;
+			if (l.instanceColor) l.instanceColor.needsUpdate = true;
+			l.computeBoundingSphere();
+		}
+		const p = pineRef.current;
+		if (p) {
+			pines.forEach((item, i) => {
+				p.setMatrixAt(i, m.compose(item.p, q, item.s));
+				p.setColorAt(i, item.c);
+			});
+			p.instanceMatrix.needsUpdate = true;
+			if (p.instanceColor) p.instanceColor.needsUpdate = true;
+			p.computeBoundingSphere();
+		}
+	}, [trunks, leaves, pines]);
+
+	return (
+		<group>
+			<instancedMesh ref={trunkRef} args={[undefined, undefined, trunks.length]}>
+				<cylinderGeometry args={[0.7, 1, 1, 8]} />
+				<meshStandardMaterial roughness={0.95} />
+			</instancedMesh>
+			<instancedMesh ref={leafRef} args={[undefined, undefined, leaves.length]}>
+				<icosahedronGeometry args={[1, 2]} />
+				<meshStandardMaterial roughness={0.9} />
+			</instancedMesh>
+			<instancedMesh ref={pineRef} args={[undefined, undefined, pines.length]}>
+				<coneGeometry args={[1, 1, 10]} />
+				<meshStandardMaterial roughness={0.9} />
+			</instancedMesh>
+		</group>
+	);
+};
+
+/* ============================================================== PROJECTEURS */
+
+/// Projecteurs braqués sur le podium : deux en haut des mâts, deux au sol
+/// devant l'estrade. Allumés la nuit (faisceau, lentille qui brille), éteints
+/// le jour. Le jour, leurs lumières n'existent pas du tout : chaque lumière
+/// se paie sur chaque pixel éclairé, même à intensité nulle. Elles arrivent
+/// à la tombée de la nuit (les shaders sont alors recompilés, une seule fois).
+export interface SpotSpec {
+	position: [number, number, number];
+	target: [number, number, number];
+	intensity: number;
+	/// Faisceau visible dans l'air (projecteurs en hauteur)
+	beam: boolean;
+	/// Taille du boîtier (les projecteurs au sol, tout près de la caméra, sont plus petits)
+	size?: number;
+}
+
+const SpotFixture: React.FC<{ spec: SpotSpec; night: number; glow: THREE.Texture }> = ({ spec, night, glow }) => {
+	const light = useRef<THREE.SpotLight>(null);
+	const head = useRef<THREE.Group>(null);
+	const from = useMemo(() => new THREE.Vector3(...spec.position), [spec.position]);
+	const to = useMemo(() => new THREE.Vector3(...spec.target), [spec.target]);
+	const length = from.distanceTo(to);
+	/// Allumé dès la tombée de la nuit, à fond une fois la nuit noire
+	const on = THREE.MathUtils.smoothstep(night, 0.3, 0.8);
+	const lit = on > 0;
+	useEffect(() => {
+		if (light.current) {
+			light.current.target.position.copy(to);
+			light.current.target.updateMatrixWorld();
+		}
+		if (head.current) head.current.lookAt(to);
+	}, [to, lit]);
+	return (
+		<group>
+			<group position={from}>
+				<group ref={head} scale={spec.size ?? 1}>
+					{/* Boîtier (il regarde vers +Z, vers la cible) */}
+					<mesh rotation-x={Math.PI / 2}>
+						<cylinderGeometry args={[0.17, 0.2, 0.3, 16]} />
+						<meshStandardMaterial color="#4A4652" roughness={0.45} metalness={0.35} />
+					</mesh>
+					{/* Lentille : grise le jour, blanc chaud qui brille la nuit */}
+					<mesh position={[0, 0, 0.155]}>
+						<circleGeometry args={[0.15, 20]} />
+						<meshStandardMaterial
+							color={on > 0.05 ? "#FFF6DA" : "#5C5A63"}
+							emissive="#FFE9A8"
+							emissiveIntensity={on * 2.2}
+							toneMapped={on < 0.05}
+						/>
+					</mesh>
+					{on > 0.02 && (
+						<sprite position={[0, 0, 0.2]} scale={[0.9, 0.9, 1]}>
+							<spriteMaterial map={glow} color="#FFE9A8" transparent opacity={on * 0.9} depthWrite={false} toneMapped={false} blending={THREE.AdditiveBlending} />
+						</sprite>
+					)}
+					{spec.beam && on > 0.02 && (
+						<mesh position={[0, 0, length / 2]} rotation-x={-Math.PI / 2}>
+							<coneGeometry args={[length * 0.34, length, 24, 1, true]} />
+							<meshBasicMaterial
+								color="#FFE6A8"
+								transparent
+								opacity={0.07 * on}
+								depthWrite={false}
+								side={THREE.DoubleSide}
+								blending={THREE.AdditiveBlending}
+								toneMapped={false}
+							/>
+						</mesh>
+					)}
+				</group>
+			</group>
+			{lit && (
+				<spotLight
+					ref={light}
+					position={from}
+					intensity={spec.intensity * on}
+					angle={0.42}
+					penumbra={0.65}
+					distance={length * 2.2}
+					decay={1.2}
+					color="#FFE7B8"
+				/>
+			)}
+		</group>
+	);
+};
+
+export const StageSpots: React.FC<{ spots: SpotSpec[]; night: number }> = ({ spots, night }) => {
+	const t = useOwnedTextures(() => ({ glow: glowTexture() }));
+	return (
+		<group>
+			{spots.map((spec, i) => (
+				<SpotFixture key={i} spec={spec} night={night} glow={t.glow} />
+			))}
 		</group>
 	);
 };
@@ -285,7 +560,8 @@ export const Easel: React.FC<{ position: [number, number, number]; rotationY?: n
 
 /* ============================================================== FANIONS */
 
-/** Guirlande de fanions entre deux mâts, qui ondule au vent */
+/** Guirlande de fanions entre deux mâts, qui ondule au vent (tous les fanions
+ * en un seul maillage instancié : un appel de dessin au lieu d'un par fanion) */
 export const Bunting: React.FC<{ from: [number, number, number]; to: [number, number, number]; sag: number; seed: number; animate: boolean }> = ({
 	from,
 	to,
@@ -293,7 +569,8 @@ export const Bunting: React.FC<{ from: [number, number, number]; to: [number, nu
 	seed,
 	animate,
 }) => {
-	const flagRefs = useRef<(THREE.Mesh | null)[]>([]);
+	const flags = useRef<THREE.InstancedMesh>(null);
+	const pose = useMemo(() => new THREE.Object3D(), []);
 	/// (clé en texte : les tableaux de coordonnées sont recréés à chaque rendu du parent)
 	const key = `${from.join()}|${to.join()}|${sag}`;
 	const { points, rope, triangle } = useMemo(() => {
@@ -320,19 +597,32 @@ export const Bunting: React.FC<{ from: [number, number, number]; to: [number, nu
 		triangle.dispose();
 	}, [rope, triangle]);
 
-	const colors = useMemo(() => {
+	/// Pose de chaque fanion (ondulation au temps t)
+	const place = (m: THREE.InstancedMesh, t: number) => {
+		points.forEach((p, i) => {
+			pose.position.copy(p);
+			pose.rotation.set(Math.sin(t * 2.2 + i * 0.8 + seed) * 0.28, 0, Math.sin(t * 1.3 + i) * 0.05);
+			pose.updateMatrix();
+			m.setMatrixAt(i, pose.matrix);
+		});
+		m.instanceMatrix.needsUpdate = true;
+	};
+
+	useEffect(() => {
+		const m = flags.current;
+		if (!m) return;
 		const r = seeded(seed);
-		return points.map((_, i) => FESTIVE[(i + Math.floor(r() * 2)) % FESTIVE.length]);
+		const color = new THREE.Color();
+		points.forEach((_, i) => m.setColorAt(i, color.set(FESTIVE[(i + Math.floor(r() * 2)) % FESTIVE.length])));
+		if (m.instanceColor) m.instanceColor.needsUpdate = true;
+		(m.material as THREE.Material).needsUpdate = true;
+		place(m, 0);
+		m.computeBoundingSphere();
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- `place` ne dépend que de `points` et `seed`
 	}, [points, seed]);
 
 	useFrame(({ clock }) => {
-		if (!animate) return;
-		const t = clock.elapsedTime;
-		flagRefs.current.forEach((flag, i) => {
-			if (!flag) return;
-			flag.rotation.x = Math.sin(t * 2.2 + i * 0.8 + seed) * 0.28;
-			flag.rotation.z = Math.sin(t * 1.3 + i) * 0.05;
-		});
+		if (animate && flags.current) place(flags.current, clock.elapsedTime);
 	});
 
 	return (
@@ -340,18 +630,9 @@ export const Bunting: React.FC<{ from: [number, number, number]; to: [number, nu
 			<mesh geometry={rope}>
 				<meshStandardMaterial color="#F3F1E4" roughness={0.9} />
 			</mesh>
-			{points.map((p, i) => (
-				<mesh
-					key={i}
-					ref={(el) => {
-						flagRefs.current[i] = el;
-					}}
-					geometry={triangle}
-					position={p}
-				>
-					<meshStandardMaterial color={colors[i]} side={THREE.DoubleSide} roughness={0.7} />
-				</mesh>
-			))}
+			<instancedMesh key={points.length} ref={flags} args={[triangle, undefined, points.length]}>
+				<meshStandardMaterial side={THREE.DoubleSide} roughness={0.7} />
+			</instancedMesh>
 		</group>
 	);
 };
@@ -536,6 +817,9 @@ export const Confetti: React.FC<{ burst: number; floorAt: (x: number, z: number)
 	);
 	const geometry = useMemo(() => new THREE.PlaneGeometry(0.07, 0.11), []);
 	useEffect(() => () => geometry.dispose(), [geometry]);
+	/// Une pluie est en cours ; une fois tout posé, plus rien à recalculer
+	const falling = useRef(false);
+	const tmp = useMemo(() => ({ matrix: new THREE.Matrix4(), quat: new THREE.Quaternion(), scale: new THREE.Vector3(1, 1, 1) }), []);
 
 	useEffect(() => {
 		const m = mesh.current;
@@ -558,19 +842,20 @@ export const Confetti: React.FC<{ burst: number; floorAt: (x: number, z: number)
 			p.phase = r() * 6;
 			p.landed = false;
 		});
+		falling.current = true;
 		if (mesh.current) mesh.current.visible = true;
 	}, [burst, parts]);
 
 	useFrame(({ clock }, delta) => {
 		const m = mesh.current;
-		if (!m || !m.visible) return;
+		if (!m || !falling.current) return;
 		const dt = Math.min(delta, 0.05);
-		const matrix = new THREE.Matrix4();
-		const quat = new THREE.Quaternion();
-		const scale = new THREE.Vector3(1, 1, 1);
+		const { matrix, quat, scale } = tmp;
 		const t = clock.elapsedTime;
+		let moving = false;
 		parts.forEach((p, i) => {
 			if (!p.landed) {
+				moving = true;
 				p.pos.y -= p.vel * dt;
 				p.pos.x += Math.sin(t * 2 + p.phase) * p.sway * dt;
 				p.rot.x += p.spin.x * dt;
@@ -588,6 +873,7 @@ export const Confetti: React.FC<{ burst: number; floorAt: (x: number, z: number)
 			m.setMatrixAt(i, matrix);
 		});
 		m.instanceMatrix.needsUpdate = true;
+		if (!moving) falling.current = false;
 	});
 
 	return (

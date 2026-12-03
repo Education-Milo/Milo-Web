@@ -407,6 +407,181 @@ body:has(.lb) { margin: 0; }
 	white-space: nowrap;
 }
 
+/* ---------- Milo mis en avant (clic) : fiche du joueur ---------- */
+/* (la scène sert de conteneur : la fiche se place selon SA forme) */
+.lb-hero { container-type: size; container-name: lb-hero; }
+/* (le fondu porte sur les enfants : l'opacité du bloc lui-même est tenue
+   par son animation d'entrée) */
+.lb-hero__head,
+.lb-hero__cta { transition: translate 0.3s ease; }
+.lb-hero__head > *,
+.lb-hero__cta > * { transition: opacity 0.3s ease; }
+.lb-hero.is-focus .lb-hero__head { translate: 0 -12px; pointer-events: none; }
+.lb-hero.is-focus .lb-hero__cta { translate: -50% 12px; pointer-events: none; }
+.lb-hero.is-focus .lb-hero__head > *,
+.lb-hero.is-focus .lb-hero__cta > * { opacity: 0; pointer-events: none; }
+.lb-hero.is-focus .lb-hero__head * { pointer-events: none; }
+
+.lb-spot {
+	position: absolute;
+	z-index: 40;
+	top: 50%;
+	right: clamp(16px, 3cqw, 48px);
+	translate: 0 -50%;
+	box-sizing: border-box;
+	display: grid;
+	gap: 16px;
+	width: min(400px, 42cqw);
+	max-height: calc(100% - 48px);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-width: thin;
+	scrollbar-color: var(--line) transparent;
+	padding: 22px 22px 20px;
+	border: 2px solid var(--line);
+	border-radius: 28px;
+	background: var(--surface);
+	box-shadow: 0 8px 0 rgba(42, 24, 16, 0.14), 0 30px 60px -30px rgba(42, 24, 16, 0.5);
+	font-family: var(--f-text);
+	color: var(--text);
+}
+.lb-spot__close {
+	position: absolute;
+	top: 12px;
+	right: 12px;
+	display: grid;
+	place-items: center;
+	width: 36px;
+	height: 36px;
+	border: 0;
+	border-radius: 50%;
+	background: var(--surface-2);
+	color: var(--text-2);
+	cursor: pointer;
+	transition: background 0.2s ease, color 0.2s ease, rotate 0.25s ease;
+}
+.lb-spot__close:hover { background: var(--milo-action); color: #fff; rotate: 90deg; }
+.lb-spot__close:focus-visible { outline: 3px solid var(--milo-vert); outline-offset: 2px; }
+
+.lb-spot__head { display: flex; align-items: center; gap: 12px; padding-right: 36px; }
+.lb-spot__medal {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 56px;
+	height: 56px;
+	border-radius: 18px;
+	font-size: 2rem;
+	line-height: 1;
+	background: var(--surface-2);
+}
+.lb-spot__medal--1 { background: var(--milo-pompon); box-shadow: 0 4px 0 var(--milo-pompon-relief); }
+.lb-spot__medal--2 { background: #E4EAF3; box-shadow: 0 4px 0 #A9B6C9; }
+.lb-spot__medal--3 { background: #F6C9A6; box-shadow: 0 4px 0 #C98757; }
+.lb-spot__who { min-width: 0; }
+.lb-spot__name {
+	margin: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-family: var(--f-display);
+	font-weight: 400;
+	font-size: clamp(1.5rem, 2.4vw, 2rem);
+	line-height: 1.05;
+	color: var(--milo-braise);
+}
+.lb-spot__sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 0; font-weight: 600; color: var(--text-2); }
+.lb-spot__presence {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 2px 9px;
+	border-radius: 999px;
+	background: var(--surface-2);
+	font-size: 0.8125rem;
+}
+.lb-spot__presence::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #B8AFA6; }
+.lb-spot__presence.is-online::before { background: #3BB273; box-shadow: 0 0 0 3px rgba(59, 178, 115, 0.2); }
+.lb-spot__presence.is-in-game::before { background: var(--milo-orange); box-shadow: 0 0 0 3px rgba(255, 84, 29, 0.2); }
+
+.lb-spot__league {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding: 14px 16px;
+	border-radius: 22px;
+	background: color-mix(in srgb, var(--league) 14%, var(--surface));
+	box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--league) 35%, transparent);
+}
+.lb-spot__badge { flex: none; width: 72px; height: 72px; filter: drop-shadow(0 4px 6px rgba(42, 24, 16, 0.2)); }
+.lb-spot__elo { display: grid; gap: 4px; flex: 1; min-width: 0; }
+.lb-spot__elo-value { font-family: var(--f-display); font-size: 2rem; line-height: 1; color: var(--milo-encre); font-variant-numeric: tabular-nums; }
+.lb-spot__elo-value small { font-family: var(--f-text); font-size: 0.875rem; font-weight: 700; color: var(--text-2); }
+.lb-spot__league-name { font-weight: 800; color: var(--league-edge); }
+.lb-spot__bar { margin-top: 4px; }
+.lb-spot__next { font-size: 0.8125rem; font-weight: 600; color: var(--text-2); }
+.lb-spot__next b { color: var(--milo-braise); }
+
+.lb-spot__stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.lb-spot__stat {
+	--tone: var(--milo-orange);
+	display: grid;
+	grid-template-columns: auto 1fr;
+	grid-template-rows: auto auto;
+	column-gap: 10px;
+	align-items: center;
+	padding: 12px 14px;
+	border: 2px solid var(--line);
+	border-radius: 18px;
+	background: var(--surface);
+	box-shadow: 0 4px 0 var(--line);
+	transition: translate 0.15s ease, border-color 0.2s ease;
+}
+.lb-spot__stat:hover { translate: 0 -2px; border-color: var(--tone); }
+.lb-spot__stat.is-fire { --tone: #FF6A2B; }
+.lb-spot__stat.is-gold { --tone: #E8A400; }
+.lb-spot__stat.is-green { --tone: #3BB273; }
+.lb-spot__stat.is-blue { --tone: #3E8EDE; }
+.lb-spot__stat-icon {
+	grid-row: span 2;
+	display: grid;
+	place-items: center;
+	width: 36px;
+	height: 36px;
+	border-radius: 12px;
+	background: color-mix(in srgb, var(--tone) 15%, transparent);
+	color: var(--tone);
+}
+.lb-spot__stat-label { font-size: 0.8125rem; font-weight: 700; color: var(--text-2); }
+.lb-spot__stat-value { font-size: 1.125rem; font-weight: 800; color: var(--milo-encre); font-variant-numeric: tabular-nums; }
+.lb-spot__h2h .is-win { color: #2E9B62; }
+.lb-spot__h2h .is-loss { color: var(--ko, #D9443B); }
+.lb-spot__cta { justify-content: center; width: 100%; }
+
+/* Scène plus haute que large (téléphone) : Milo en haut, la fiche en bas */
+@container lb-hero (aspect-ratio < 0.9) {
+	.lb-spot {
+		top: auto;
+		right: 12px;
+		left: 12px;
+		bottom: 12px;
+		translate: none;
+		width: auto;
+		max-height: 52%;
+		padding: 16px 14px 14px;
+		gap: 10px;
+		border-radius: 24px;
+	}
+	.lb-spot__medal { width: 46px; height: 46px; border-radius: 15px; font-size: 1.6rem; }
+	.lb-spot__league { padding: 10px 12px; gap: 12px; border-radius: 18px; }
+	.lb-spot__badge { width: 52px; height: 52px; }
+	.lb-spot__elo-value { font-size: 1.5rem; }
+	.lb-spot__stats { gap: 8px; }
+	.lb-spot__stat { padding: 8px 10px; border-radius: 15px; box-shadow: 0 3px 0 var(--line); }
+	.lb-spot__stat-icon { width: 30px; height: 30px; border-radius: 10px; }
+	.lb-spot__stat-value { font-size: 1rem; }
+}
+
 /* Sous la barre mobile fixe de 64px */
 @media (max-width: 768px) {
 	.lb-hero { height: calc(100vh - 64px); height: calc(100dvh - 64px); }

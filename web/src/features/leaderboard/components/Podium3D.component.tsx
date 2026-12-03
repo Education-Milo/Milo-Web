@@ -1,13 +1,15 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { Html, RoundedBox, Sparkles } from "@react-three/drei";
+import { Html, PerformanceMonitor, RoundedBox, Sparkles } from "@react-three/drei";
 import * as THREE from "three";
 import Canvas from "@shared/components/SafeCanvas.component";
-import { DuelMiloLights, MiloModel, type DuelDance } from "@features/duels/components/DuelMilo3D.component";
+import { MiloModel, type DuelDance } from "@features/duels/components/DuelMilo3D.component";
+import { nightMixAt } from "@features/milo-scene/hooks/useDayNight";
 import { DUEL_MILO_FIT_HEIGHT } from "@features/duels/utils/duelMiloFrame";
 import { FIRST_PLACE_CLIP, FIRST_PLACE_LOOP, TROPHY_MESH_NAME } from "@features/my-milo/utils/miloModel";
 import { PoofSmoke } from "@features/my-milo/components/MiloPoof.component";
 import { POOF_TIMING } from "@features/my-milo/utils/miloPoof";
+import { useHoverOutline } from "@features/home/components/miloSchool/miloSchool.outline";
 import { rankById, rankImage } from "@features/duels/components/lobby/duelRanks";
 import { displayName, type RankingEntry, type RankingScope } from "@features/leaderboard/store/leaderboard.model";
 import {
@@ -17,10 +19,13 @@ import {
 	Bushes,
 	Confetti,
 	Easel,
+	Forest,
 	PALETTE,
 	Pole,
 	STAGE,
 	Stage,
+	StageSpots,
+	type SpotSpec,
 } from "@features/leaderboard/components/podiumDecor";
 
 /// Remise des prix dans la cour de l'école : les trois premiers sur le
@@ -61,6 +66,12 @@ const STEP_DEPTH = 1.35;
 const STAGE_TOP = STAGE.height;
 const MILO_SCALE = 0.74;
 const MILO_HEIGHT = DUEL_MILO_FIT_HEIGHT * MILO_SCALE;
+/// Milo habillé (chapeau, oreilles) : il dépasse un peu sa taille « nue »
+const MILO_BOX = MILO_HEIGHT * 1.15;
+/// Zone de clic d'un Milo : un simple cylindre invisible. Viser le modèle
+/// lui-même obligeait à tester des dizaines de maillages animés (accessoires
+/// cachés compris) à chaque mouvement de souris, de quoi faire sauter des images.
+const HIT_RADIUS = 0.42;
 /// La pluie de confettis part quand la 1re marche est en place
 const CONFETTI_AT = 1.5;
 
@@ -132,7 +143,12 @@ interface PodiumStepProps {
 	entry?: RankingEntry;
 	scope: RankingScope;
 	reduceMotion: boolean;
-	onCheer: () => void;
+	/// Un Milo est mis en avant (zoom) : les étiquettes s'effacent
+	focusActive: boolean;
+	/// C'est celui-ci
+	focused: boolean;
+	/// Clic sur ce Milo : la caméra le met en avant
+	onSelect: () => void;
 }
 
 /// Apparition d'un Milo : un pouf de fumée éclate sur sa marche, et Milo en
@@ -140,7 +156,7 @@ interface PodiumStepProps {
 /// affiché d'un coup)
 const APPEAR = { delay: 0.1, duration: 0.55, hop: 0.14, smokeFor: 1.4 };
 
-const PodiumStep: React.FC<PodiumStepProps> = ({ step, entry, scope, reduceMotion, onCheer }) => {
+const PodiumStep: React.FC<PodiumStepProps> = ({ step, entry, scope, reduceMotion, focusActive, focused, onSelect }) => {
 	const block = useRef<THREE.Group>(null);
 	const top = useRef<THREE.Group>(null);
 	const pop = useRef<THREE.Group>(null);
@@ -149,6 +165,19 @@ const PodiumStep: React.FC<PodiumStepProps> = ({ step, entry, scope, reduceMotio
 	/// Instant (horloge du canvas) où il apparaît, et départ du nuage
 	const appearAt = useRef<number | null>(null);
 	const poofStart = useRef<number | null>(null);
+	/// Survol : contour blanc (sauf s'il est déjà mis en avant)
+	const hovered = useRef(false);
+	const [ready, setReady] = useState(false);
+	useHoverOutline(pop, () => hovered.current && !focused, [ready, entry?.user_id]);
+	/// Contour préparé dès que Milo est là : sinon son shader se compile au
+	/// premier survol, et l'image se fige un instant. (compile() et non
+	/// compileAsync() : celle-ci plante si un matériau est libéré pendant
+	/// qu'elle attend, au passage amis ↔ tous les joueurs par exemple)
+	const { gl, camera, scene } = useThree();
+	useEffect(() => {
+		const root = pop.current;
+		if (ready && root) gl.compile(root, camera, scene);
+	}, [ready, gl, camera, scene]);
 	const elapsed = useRef(reduceMotion ? 10 : 0);
 	const numberTexture = useNumberTexture(step.place, step.edge);
 	const [dance, setDance] = useState<DuelDance | null>(null);
@@ -163,6 +192,7 @@ const PodiumStep: React.FC<PodiumStepProps> = ({ step, entry, scope, reduceMotio
 	/// Une fois Milo affiché (shaders prêts), il salue / danse
 	const handleReady = useCallback(() => {
 		modelReady.current = true;
+		setReady(true);
 		window.setTimeout(play, reduceMotion ? 0 : 600 + step.delay * 1000);
 	}, [play, step.delay, reduceMotion]);
 
@@ -216,20 +246,27 @@ const PodiumStep: React.FC<PodiumStepProps> = ({ step, entry, scope, reduceMotio
 				{entry && !reduceMotion && <PoofSmoke start={poofStart} height={MILO_HEIGHT} />}
 				{entry && (
 					<group ref={pop}>
-						<group
-							scale={MILO_SCALE}
+						<mesh
+							visible={false}
+							position={[0, MILO_BOX / 2, 0]}
 							onClick={(e) => {
 								e.stopPropagation();
-								play();
-								onCheer();
+								if (!focused) play();
+								onSelect();
 							}}
-							onPointerOver={() => {
+							onPointerOver={(e) => {
+								e.stopPropagation();
+								hovered.current = true;
 								document.body.style.cursor = "pointer";
 							}}
 							onPointerOut={() => {
+								hovered.current = false;
 								document.body.style.cursor = "";
 							}}
 						>
+							<cylinderGeometry args={[HIT_RADIUS, HIT_RADIUS, MILO_BOX, 12]} />
+						</mesh>
+						<group scale={MILO_SCALE}>
 							<Suspense fallback={null}>
 								<MiloModel
 									equippedMeshNames={entry.equipped_meshes}
@@ -254,7 +291,7 @@ const PodiumStep: React.FC<PodiumStepProps> = ({ step, entry, scope, reduceMotio
 					position={[0, entry ? MILO_HEIGHT + 0.22 : 0.4, 0]}
 					center
 					zIndexRange={[20, 0]}
-					style={{ pointerEvents: "none" }}
+					style={{ pointerEvents: "none", opacity: focusActive ? 0 : 1, transition: "opacity 0.3s ease" }}
 				>
 					{entry && league ? (
 						<div className={`lb-plate lb-plate--${step.place}${entry.is_me ? " is-me" : ""}`}>
@@ -278,8 +315,35 @@ const PodiumStep: React.FC<PodiumStepProps> = ({ step, entry, scope, reduceMotio
 	);
 };
 
-/// Caméra : arrivée en travelling, puis fixe
-const CameraRig: React.FC<{ reduceMotion: boolean }> = ({ reduceMotion }) => {
+export type PodiumPlace = 1 | 2 | 3;
+
+/// Mise en avant d'un Milo (clic) : la caméra le cadre en grand, à gauche de
+/// l'écran (la fiche du joueur s'affiche à droite) ; en haut sur un écran
+/// étroit (la fiche est alors en bas). Hauteur cadrée, en tailles de Milo.
+const FOCUS_FRAME = 1.4;
+
+function focusPose(place: PodiumPlace, aspect: number, pos: THREE.Vector3, look: THREE.Vector3) {
+	const step = STEPS.find((s) => s.place === place) ?? STEPS[0];
+	const tan = Math.tan((CAMERA_FOV * Math.PI) / 360);
+	const box = MILO_BOX;
+	const center = new THREE.Vector3(step.x, STAGE_TOP + step.height + box * 0.5, 0);
+	if (aspect >= 0.9) {
+		const distance = (box * FOCUS_FRAME) / 2 / tan;
+		/// Milo vers le premier quart de la largeur
+		look.copy(center).add(new THREE.Vector3(2 * distance * tan * aspect * 0.23, 0, 0));
+		pos.copy(look).add(new THREE.Vector3(0, 0.45, distance));
+	} else {
+		/// Écran en hauteur : la fiche prend le bas (52 % au plus) ; Milo tient
+		/// dans la bande du haut, centré vers 23 % de la hauteur
+		const view = Math.max(box / 0.42, (box * 0.75) / aspect);
+		const distance = view / 2 / tan;
+		look.copy(center).add(new THREE.Vector3(0, -view * 0.27, 0));
+		pos.copy(look).add(new THREE.Vector3(0, 0.3, distance));
+	}
+}
+
+/// Caméra : arrivée en travelling, puis fixe ; glisse vers un Milo mis en avant
+const CameraRig: React.FC<{ reduceMotion: boolean; focus: PodiumPlace | null }> = ({ reduceMotion, focus }) => {
 	const { camera, size } = useThree();
 	const elapsed = useRef(reduceMotion ? INTRO_SECONDS : 0);
 	const goal = useMemo(() => {
@@ -293,14 +357,54 @@ const CameraRig: React.FC<{ reduceMotion: boolean }> = ({ reduceMotion }) => {
 		const lookY = LOOK_AT_Y + (aspect < 0.9 ? 1.1 : 0);
 		return { distance, lookY, y: lookY + distance * 0.14 };
 	}, [size]);
+	const rig = useMemo(
+		() => ({
+			amount: 0,
+			started: false,
+			pos: new THREE.Vector3(),
+			look: new THREE.Vector3(),
+			goalPos: new THREE.Vector3(),
+			goalLook: new THREE.Vector3(),
+			basePos: new THREE.Vector3(),
+			baseLook: new THREE.Vector3(),
+			outPos: new THREE.Vector3(),
+			outLook: new THREE.Vector3(),
+		}),
+		[],
+	);
 
 	useFrame((_, delta) => {
-		elapsed.current = Math.min(elapsed.current + Math.min(delta, 0.1), INTRO_SECONDS);
+		const dt = Math.min(delta, 0.1);
+		elapsed.current = Math.min(elapsed.current + dt, INTRO_SECONDS);
 		const k = 1 - Math.pow(1 - elapsed.current / INTRO_SECONDS, 3);
 		const distance = goal.distance * (1.45 - 0.45 * k);
-		const y = goal.y + (1 - k) * 2.2;
-		camera.position.set(0, y, distance);
-		camera.lookAt(0, goal.lookY, 0);
+		rig.basePos.set(0, goal.y + (1 - k) * 2.2, distance);
+		rig.baseLook.set(0, goal.lookY, 0);
+
+		/// Pose visée, amortie : passer d'un Milo à l'autre glisse au lieu de sauter
+		if (focus) {
+			focusPose(focus, size.width / Math.max(size.height, 1), rig.goalPos, rig.goalLook);
+			if (!rig.started || reduceMotion) {
+				rig.pos.copy(rig.goalPos);
+				rig.look.copy(rig.goalLook);
+				rig.started = true;
+			} else {
+				const f = 1 - Math.exp(-5 * dt);
+				rig.pos.lerp(rig.goalPos, f);
+				rig.look.lerp(rig.goalLook, f);
+			}
+		}
+		const target = focus ? 1 : 0;
+		rig.amount = reduceMotion ? target : rig.amount + (target - rig.amount) * (1 - Math.exp(-4 * dt));
+		if (!focus && rig.amount < 0.001) {
+			rig.amount = 0;
+			rig.started = false;
+		}
+		const e = rig.amount * rig.amount * (3 - 2 * rig.amount);
+		rig.outPos.lerpVectors(rig.basePos, rig.pos, e);
+		rig.outLook.lerpVectors(rig.baseLook, rig.look, e);
+		camera.position.copy(rig.outPos);
+		camera.lookAt(rig.outLook);
 	});
 	return null;
 };
@@ -345,6 +449,99 @@ const BUSHES: Vec3[] = [
 const POLE_HEIGHT = 3.9;
 const POLE_X = 4.6;
 const POLE_Z = -1.5;
+/// Lisière de la forêt, derrière l'estrade
+const FOREST_BUSHES: Vec3[] = [
+	[-9.6, -3.9, 0.85],
+	[-7.4, -3.4, 0.7],
+	[-5.6, -3.7, 0.6],
+	[-2.6, -3.5, 0.55],
+	[0.2, -3.8, 0.6],
+	[2.9, -3.4, 0.55],
+	[5.7, -3.6, 0.65],
+	[7.8, -3.3, 0.75],
+	[9.9, -3.9, 0.85],
+];
+/// Projecteurs : en haut des mâts et au sol devant l'estrade, sur les Milo
+const SPOTS: SpotSpec[] = [
+	/// (en hauteur, derrière les Milo : lumière de contour, douce)
+	{ position: [-POLE_X + 0.05, STAGE_TOP + POLE_HEIGHT - 0.6, POLE_Z + 0.3], target: [0.4, STAGE_TOP + 1.3, 0.3], intensity: 20, beam: true },
+	{ position: [POLE_X - 0.05, STAGE_TOP + POLE_HEIGHT - 0.6, POLE_Z + 0.3], target: [-0.4, STAGE_TOP + 1.3, 0.3], intensity: 20, beam: true },
+	/// (au sol : visent haut et éclairent peu, sinon l'éclairage par en dessous durcit les visages)
+	{ position: [-3.0, STAGE_TOP + 0.1, 1.55], target: [-0.6, STAGE_TOP + 2.4, -0.2], intensity: 8, beam: false, size: 0.55 },
+	{ position: [3.0, STAGE_TOP + 0.1, 1.55], target: [0.6, STAGE_TOP + 2.4, -0.2], intensity: 8, beam: false, size: 0.55 },
+];
+
+/// Jour ou nuit selon l'heure de l'appareil, comme l'accueil (0 jour, 1 nuit).
+/// ?ciel=nuit ou ?ciel=jour dans l'adresse pour le forcer (tests).
+function nightNow() {
+	const forced = new URLSearchParams(window.location.search).get("ciel");
+	if (forced === "nuit") return 1;
+	if (forced === "jour") return 0;
+	return nightMixAt(new Date());
+}
+
+const FrontWash: React.FC<{ on: number }> = ({ on }) => {
+	const light = useRef<THREE.SpotLight>(null);
+	useEffect(() => {
+		if (!light.current) return;
+		light.current.target.position.set(0, STAGE_TOP + 1.9, 0);
+		light.current.target.updateMatrixWorld();
+	}, []);
+	return (
+		<spotLight
+			ref={light}
+			position={[0.4, 6.5, 10]}
+			intensity={60 * on}
+			angle={0.27}
+			penumbra={0.8}
+			distance={22}
+			decay={1.4}
+			color="#FFE1BA"
+		/>
+	);
+};
+
+/// Lumières de la scène : soleil chaud le jour, clair de lune bleuté la nuit
+/// (les projecteurs prennent alors le relais sur le podium)
+const PodiumLights: React.FC<{ night: number }> = ({ night }) => {
+	const k = THREE.MathUtils.clamp(night, 0, 1);
+	const mix = (a: number, b: number) => a + (b - a) * k;
+	const tint = (day: string, nightColor: string) => new THREE.Color(day).lerp(new THREE.Color(nightColor), k);
+	const wash = THREE.MathUtils.smoothstep(k, 0.3, 0.8);
+	return (
+		<>
+			<ambientLight intensity={mix(1.5, 0.55)} color={tint("#fff1e2", "#8796D8")} />
+			<hemisphereLight args={[tint("#ffffff", "#6C7DC4"), tint("#c4693a", "#2A2F55"), mix(0.7, 0.35)]} />
+			<directionalLight position={[3, 5, 4]} intensity={mix(2.2, 0.35)} color={tint("#fffaf3", "#B8C6FF")} />
+			<directionalLight position={[-4, 2, 2]} intensity={mix(0.7, 0.12)} color={tint("#ffd9b8", "#9AA8E8")} />
+			<directionalLight position={[-5, 8, 6]} intensity={mix(0.9, 0.15)} color={tint("#FFF3D6", "#AEBBFF")} />
+			{/* La nuit : projecteur de face, hors champ (« côté public »), au faisceau
+			    serré sur le podium seulement : les visages des Milo sont éclairés,
+			    la forêt et le décor restent dans la nuit. Absent le jour, comme
+			    les projecteurs (voir StageSpots) */}
+			{wash > 0 && <FrontWash on={wash} />}
+		</>
+	);
+};
+
+/// La scène ne tourne que lorsqu'elle est à l'écran (rien à calculer pendant
+/// qu'on lit la suite du classement)
+function useOnScreen(target: React.RefObject<HTMLElement | null>) {
+	const [onScreen, setOnScreen] = useState(true);
+	useEffect(() => {
+		const el = target.current;
+		if (!el) return;
+		const observer = new IntersectionObserver(([entry]) => setOnScreen(entry.isIntersecting));
+		observer.observe(el);
+		return () => observer.disconnect();
+	}, [target]);
+	return onScreen;
+}
+
+/// Résolution : 1,5× au mieux ; ramenée à 1× si l'appareil n'arrive plus à
+/// suivre (mesuré une fois l'arrivée des Milo passée, qui charge forcément)
+const MAX_DPR = 1.5;
+const PERF_WATCH_AFTER_MS = 6000;
 
 interface Podium3DProps {
 	/// Les trois premiers du classement (1 à 3 entrées), dans l'ordre
@@ -353,9 +550,12 @@ interface Podium3DProps {
 	reduceMotion: boolean;
 	/// Affiché si WebGL est indisponible
 	fallback: React.ReactNode;
+	/// Milo mis en avant (clic), ou null
+	focus: PodiumPlace | null;
+	onFocus: (place: PodiumPlace | null) => void;
 }
 
-const Podium3D: React.FC<Podium3DProps> = ({ top, scope, reduceMotion, fallback }) => {
+const Podium3D: React.FC<Podium3DProps> = ({ top, scope, reduceMotion, fallback, focus, onFocus }) => {
 	const [burst, setBurst] = useState(0);
 	const cheer = useCallback(() => setBurst((b) => b + 1), []);
 	/// Nouveau podium (passage amis ↔ global) : nouvelle pluie de confettis
@@ -366,24 +566,50 @@ const Podium3D: React.FC<Podium3DProps> = ({ top, scope, reduceMotion, fallback 
 	}, [topKey, cheer, reduceMotion]);
 	const animate = !reduceMotion;
 	const ropeTop = STAGE_TOP + POLE_HEIGHT - 0.05;
+	const [night, setNight] = useState(nightNow);
+	useEffect(() => {
+		const id = window.setInterval(() => setNight(nightNow()), 5 * 60_000);
+		return () => window.clearInterval(id);
+	}, []);
+	const wrapper = useRef<HTMLDivElement>(null);
+	const onScreen = useOnScreen(wrapper);
+	const [maxDpr, setMaxDpr] = useState(MAX_DPR);
+	const [watchPerf, setWatchPerf] = useState(false);
+	useEffect(() => {
+		const id = window.setTimeout(() => setWatchPerf(true), PERF_WATCH_AFTER_MS);
+		return () => window.clearTimeout(id);
+	}, []);
 
 	return (
-		<div className="lb-scene3d" aria-hidden="true">
+		<div ref={wrapper} className="lb-scene3d" aria-hidden="true">
 			<Canvas
 				fallback={fallback}
+				frameloop={onScreen ? "always" : "never"}
 				/* (la scène occupe tout l'écran : résolution plafonnée pour rester fluide) */
-				dpr={[1, 1.5]}
+				dpr={[1, maxDpr]}
 				camera={{ position: [0, 4, 16], fov: CAMERA_FOV }}
 				gl={{ antialias: true, powerPreference: "high-performance" }}
+				/* (clic dans le vide : on quitte la mise en avant) */
+				onPointerMissed={() => onFocus(null)}
 			>
-				<DuelMiloLights />
-				<directionalLight position={[-5, 8, 6]} intensity={0.9} color="#FFF3D6" />
-				<CameraRig reduceMotion={reduceMotion} />
+				{watchPerf && (
+					<PerformanceMonitor
+						flipflops={3}
+						onDecline={() => setMaxDpr(1)}
+						onIncline={() => setMaxDpr(MAX_DPR)}
+						onFallback={() => setMaxDpr(1)}
+					/>
+				)}
+				<PodiumLights night={night} />
+				<CameraRig reduceMotion={reduceMotion} focus={focus} />
 				<Suspense fallback={null}>
-					<Backdrop animate={animate} />
+					<Backdrop animate={animate} night={night} />
 				</Suspense>
+				<Forest />
+				<Bushes spots={FOREST_BUSHES} />
 				<Stage />
 				<Bushes spots={BUSHES} />
+				<StageSpots spots={SPOTS} night={night} />
 				{/* (remontée au changement de vue : la texture est dessinée une fois ; assez
 				    près du podium pour rester entier quand la scène est en plein écran) */}
 				<Easel key={scope} position={[-3.72, STAGE_TOP, -0.4]} rotationY={0.42} subtitle={scope === "global" ? "de Milo" : "des amis"} />
@@ -400,7 +626,9 @@ const Podium3D: React.FC<Podium3DProps> = ({ top, scope, reduceMotion, fallback 
 						entry={top[step.place - 1]}
 						scope={scope}
 						reduceMotion={reduceMotion}
-						onCheer={cheer}
+						focusActive={focus !== null}
+						focused={focus === step.place}
+						onSelect={() => onFocus(step.place)}
 					/>
 				))}
 				<ConfettiDirector burst={burst} reduceMotion={reduceMotion} onStart={cheer} />

@@ -1,13 +1,15 @@
-import React, { lazy, Suspense } from "react";
+import React, { lazy, Suspense, useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChevronDown, Globe2, Swords, UserPlus, Users } from "lucide-react";
 import APIAxios, { APIRoutes } from "@api/axios.api";
 import ScreenLayout from "@shared/components/ScreenLayout.component";
 import MiloAvatar from "@shared/components/MiloAvatar.component";
 import { rankById, rankFor, rankImage } from "@features/duels/components/lobby/duelRanks";
 import { displayName, initialOf, type RankingEntry, type RankingScope } from "@features/leaderboard/store/leaderboard.model";
+import PlayerSpotlight from "@features/leaderboard/components/PlayerSpotlight.component";
+import type { PodiumPlace } from "@features/leaderboard/components/Podium3D.component";
 import "@features/leaderboard/styles/Leaderboard.css";
 
 /// La scène 3D (three.js) n'est chargée qu'avec la page
@@ -78,16 +80,34 @@ const LeaderboardPage: React.FC = () => {
 	const myRank = me ? rankFor(me.elo) : null;
 	/// Il y a de quoi lire sous la scène : on invite à descendre
 	const hasBelow = Boolean(myRank) || rest.length > 0 || alone;
+	/// Milo mis en avant sur le podium (clic) : sa fiche s'affiche
+	const [focus, setFocus] = useState<PodiumPlace | null>(null);
+	const focusedEntry = focus ? top[focus - 1] : undefined;
+	const topKey = top.map((entry) => entry.user_id).join();
+	useEffect(() => setFocus(null), [scope, topKey]);
+	useEffect(() => {
+		if (!focus) return;
+		const onKey = (event: KeyboardEvent) => event.key === "Escape" && setFocus(null);
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [focus]);
 	const scrollToRest = () =>
 		document.getElementById("lb-suite")?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
 
 	return (
 		<ScreenLayout>
 			<div className="lb">
-				<section className="lb-hero" aria-labelledby="lb-title">
+				<section className={`lb-hero${focus ? " is-focus" : ""}`} aria-labelledby="lb-title">
 					{top.length > 0 ? (
 						<Suspense fallback={<PodiumFlat top={top} scope={scope} />}>
-							<Podium3D top={top} scope={scope} reduceMotion={reduceMotion} fallback={<PodiumFlat top={top} scope={scope} />} />
+							<Podium3D
+								top={top}
+								scope={scope}
+								reduceMotion={reduceMotion}
+								fallback={<PodiumFlat top={top} scope={scope} />}
+								focus={focus}
+								onFocus={setFocus}
+							/>
 						</Suspense>
 					) : (
 						<div className="lb-hero__sky" aria-hidden="true" />
@@ -161,6 +181,19 @@ const LeaderboardPage: React.FC = () => {
 							</button>
 						)}
 					</motion.div>
+
+					<AnimatePresence>
+						{focus && focusedEntry && (
+							<PlayerSpotlight
+								key={focusedEntry.user_id}
+								entry={focusedEntry}
+								place={focus}
+								scope={scope}
+								onClose={() => setFocus(null)}
+								onChallenge={() => navigate("/duels")}
+							/>
+						)}
+					</AnimatePresence>
 
 					{top.length > 0 && (
 						<ol className="lb-sr" aria-label="Podium">
