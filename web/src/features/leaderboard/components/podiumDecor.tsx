@@ -7,8 +7,10 @@ import {
 	grassTexture,
 	moonTexture,
 	skyTexture,
+	snowTexture,
 	starsTexture,
 } from "@features/home/components/miloSchool/miloSchool.textures";
+import { SNOW_GLOW, SNOW_WHITE } from "@features/home/components/miloSchool/miloSchool.snow";
 
 /// Décor de la remise des prix, dans la cour de l'école de Milo : mêmes
 /// textures dessinées que l'accueil (ciel, nuages, pelouse), plus l'estrade,
@@ -169,8 +171,9 @@ function skyWeights(night: number) {
 	return { day, dusk: 1 - day - deep, night: deep };
 }
 
-/** Ciel (jour, crépuscule ou nuit étoilée, selon l'heure), lisière lointaine, pelouse */
-export const Backdrop: React.FC<{ animate: boolean; night: number }> = ({ animate, night }) => {
+/** Ciel (jour, crépuscule ou nuit étoilée, selon l'heure), lisière lointaine,
+ *  pelouse (sous la neige pour Noël, comme l'accueil) */
+export const Backdrop: React.FC<{ animate: boolean; night: number; snowy?: boolean }> = ({ animate, night, snowy = false }) => {
 	const t = useOwnedTextures(() => ({
 		day: skyTexture("day"),
 		dusk: skyTexture("dusk"),
@@ -179,7 +182,7 @@ export const Backdrop: React.FC<{ animate: boolean; night: number }> = ({ animat
 		clouds: cloudsTexture(),
 		glow: glowTexture(),
 		moon: moonTexture(),
-		grass: grassTexture(),
+		grass: snowy ? snowTexture() : grassTexture(),
 	}));
 	const trees = useLoader(THREE.TextureLoader, "/classroom/exterieur/arbres.webp");
 	useMemo(() => {
@@ -269,16 +272,24 @@ const FOREST_GREENS = ["#3F7A30", "#4E8F3A", "#5FA046", "#356B2A", "#6DB24F"];
 const PINE_GREENS = ["#2E6B3A", "#2A5F35", "#367A43"];
 const TRUNK = "#7A4E2D";
 
-export const Forest: React.FC = () => {
+/** `snowy` : neige sur le haut des feuillus et calotte blanche sur chaque étage
+ *  des sapins (deux appels de dessin de plus) */
+export const Forest: React.FC<{ snowy?: boolean }> = ({ snowy = false }) => {
 	const trunkRef = useRef<THREE.InstancedMesh>(null);
 	const leafRef = useRef<THREE.InstancedMesh>(null);
 	const pineRef = useRef<THREE.InstancedMesh>(null);
-	const { trunks, leaves, pines } = useMemo(() => {
+	const lumpRef = useRef<THREE.InstancedMesh>(null);
+	const capRef = useRef<THREE.InstancedMesh>(null);
+	const { trunks, leaves, pines, lumps, caps } = useMemo(() => {
 		const r = seeded(77);
 		const tr: { p: THREE.Vector3; s: THREE.Vector3 }[] = [];
 		const lf: { p: THREE.Vector3; s: number; c: THREE.Color }[] = [];
 		const pn: { p: THREE.Vector3; s: THREE.Vector3; c: THREE.Color }[] = [];
+		/// neige : bosses sur les feuillus, calottes sur les sapins
+		const lm: { p: THREE.Vector3; s: THREE.Vector3; c: THREE.Color }[] = [];
+		const cp: { p: THREE.Vector3; s: THREE.Vector3; c: THREE.Color }[] = [];
 		const far = new THREE.Color("#5B7FA0");
+		const snowFar = new THREE.Color("#C3D2E6");
 		/// Trois rangées, du plus proche au plus loin ; le centre (derrière le
 		/// podium) est laissé plus loin pour que le podium ressorte
 		const rows = [
@@ -302,10 +313,18 @@ export const Forest: React.FC = () => {
 					for (let k = 0; k < 3; k++) {
 						const rad = size * (1.0 - k * 0.24);
 						const h = size * 1.15;
+						const cy = trunkH * 0.7 + k * size * 0.62 + h / 2;
 						pn.push({
-							p: new THREE.Vector3(px, trunkH * 0.7 + k * size * 0.62 + h / 2, pz),
+							p: new THREE.Vector3(px, cy, pz),
 							s: new THREE.Vector3(rad, h, rad),
 							c: new THREE.Color(green).lerp(far, depth),
+						});
+						/// (calotte : même pointe, 40 % de la hauteur, un peu plus large)
+						const hc = h * 0.4;
+						cp.push({
+							p: new THREE.Vector3(px, cy + h / 2 - hc / 2 + 0.01, pz),
+							s: new THREE.Vector3(rad * 0.46, hc, rad * 0.46),
+							c: new THREE.Color(SNOW_WHITE).lerp(snowFar, depth * 1.4),
 						});
 					}
 				} else {
@@ -320,11 +339,18 @@ export const Forest: React.FC = () => {
 					for (const [dx, y, dz, s] of blobs) {
 						const green = FOREST_GREENS[Math.floor(r() * FOREST_GREENS.length)];
 						lf.push({ p: new THREE.Vector3(px + dx, y, pz + dz), s, c: new THREE.Color(green).lerp(far, depth) });
+						/// neige posée sur le dessus de chaque boule (plus épaisse sur la grosse)
+						const big = s === main;
+						lm.push({
+							p: new THREE.Vector3(px + dx, y + s * (big ? 0.6 : 0.62), pz + dz),
+							s: new THREE.Vector3(s * (big ? 0.74 : 0.6), s * (big ? 0.3 : 0.22), s * (big ? 0.68 : 0.55)),
+							c: new THREE.Color(SNOW_WHITE).lerp(snowFar, depth * 1.4),
+						});
 					}
 				}
 			}
 		});
-		return { trunks: tr, leaves: lf, pines: pn };
+		return { trunks: tr, leaves: lf, pines: pn, lumps: lm, caps: cp };
 	}, []);
 
 	useEffect(() => {
@@ -361,7 +387,21 @@ export const Forest: React.FC = () => {
 			if (p.instanceColor) p.instanceColor.needsUpdate = true;
 			p.computeBoundingSphere();
 		}
-	}, [trunks, leaves, pines]);
+		for (const [mesh, items] of [
+			[lumpRef.current, lumps],
+			[capRef.current, caps],
+		] as const) {
+			if (!mesh) continue;
+			items.forEach((item, i) => {
+				mesh.setMatrixAt(i, m.compose(item.p, q, item.s));
+				mesh.setColorAt(i, item.c);
+			});
+			mesh.instanceMatrix.needsUpdate = true;
+			if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+			(mesh.material as THREE.Material).needsUpdate = true;
+			mesh.computeBoundingSphere();
+		}
+	}, [trunks, leaves, pines, lumps, caps, snowy]);
 
 	return (
 		<group>
@@ -377,6 +417,18 @@ export const Forest: React.FC = () => {
 				<coneGeometry args={[1, 1, 10]} />
 				<meshStandardMaterial roughness={0.9} />
 			</instancedMesh>
+			{snowy && (
+				<>
+					<instancedMesh ref={lumpRef} args={[undefined, undefined, lumps.length]}>
+						<sphereGeometry args={[1, 14, 8]} />
+						<meshStandardMaterial roughness={0.95} {...SNOW_GLOW} />
+					</instancedMesh>
+					<instancedMesh ref={capRef} args={[undefined, undefined, caps.length]}>
+						<coneGeometry args={[1, 1, 10]} />
+						<meshStandardMaterial roughness={0.95} {...SNOW_GLOW} />
+					</instancedMesh>
+				</>
+			)}
 		</group>
 	);
 };
@@ -562,13 +614,15 @@ export const Easel: React.FC<{ position: [number, number, number]; rotationY?: n
 
 /** Guirlande de fanions entre deux mâts, qui ondule au vent (tous les fanions
  * en un seul maillage instancié : un appel de dessin au lieu d'un par fanion) */
-export const Bunting: React.FC<{ from: [number, number, number]; to: [number, number, number]; sag: number; seed: number; animate: boolean }> = ({
-	from,
-	to,
-	sag,
-	seed,
-	animate,
-}) => {
+export const Bunting: React.FC<{
+	from: [number, number, number];
+	to: [number, number, number];
+	sag: number;
+	seed: number;
+	animate: boolean;
+	/** Couleurs des fanions (par défaut, celles de la fête) */
+	colors?: readonly string[];
+}> = ({ from, to, sag, seed, animate, colors = FESTIVE }) => {
 	const flags = useRef<THREE.InstancedMesh>(null);
 	const pose = useMemo(() => new THREE.Object3D(), []);
 	/// (clé en texte : les tableaux de coordonnées sont recréés à chaque rendu du parent)
@@ -613,13 +667,13 @@ export const Bunting: React.FC<{ from: [number, number, number]; to: [number, nu
 		if (!m) return;
 		const r = seeded(seed);
 		const color = new THREE.Color();
-		points.forEach((_, i) => m.setColorAt(i, color.set(FESTIVE[(i + Math.floor(r() * 2)) % FESTIVE.length])));
+		points.forEach((_, i) => m.setColorAt(i, color.set(colors[(i + Math.floor(r() * 2)) % colors.length])));
 		if (m.instanceColor) m.instanceColor.needsUpdate = true;
 		(m.material as THREE.Material).needsUpdate = true;
 		place(m, 0);
 		m.computeBoundingSphere();
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- `place` ne dépend que de `points` et `seed`
-	}, [points, seed]);
+	}, [points, seed, colors]);
 
 	useFrame(({ clock }) => {
 		if (animate && flags.current) place(flags.current, clock.elapsedTime);
@@ -730,13 +784,16 @@ export const Balloons: React.FC<{ anchor: [number, number, number]; balloons: Ba
 const LEAVES = ["#4E8F3A", "#5FA046", "#3F7A30", "#6DB24F"];
 const FLOWERS = ["#FF5A5A", "#FFD34D", "#FF8FC2", "#FFFFFF", "#FF8A4C"];
 
-/** Buissons fleuris en boules instanciées : un seul appel de dessin */
-export const Bushes: React.FC<{ spots: [number, number, number][] }> = ({ spots }) => {
+/** Buissons fleuris en boules instanciées : un seul appel de dessin.
+ *  `snowy` : l'hiver, de la neige sur le dessus et plus de fleurs (comme l'accueil) */
+export const Bushes: React.FC<{ spots: [number, number, number][]; snowy?: boolean }> = ({ spots, snowy = false }) => {
 	const leavesRef = useRef<THREE.InstancedMesh>(null);
 	const petalsRef = useRef<THREE.InstancedMesh>(null);
-	const { leaves, petals } = useMemo(() => {
+	const snowRef = useRef<THREE.InstancedMesh>(null);
+	const { leaves, petals, snow } = useMemo(() => {
 		const l: { p: THREE.Vector3; s: number; c: string }[] = [];
 		const f: { p: THREE.Vector3; s: number; c: string }[] = [];
+		const w: { p: THREE.Vector3; s: THREE.Vector3 }[] = [];
 		spots.forEach(([cx, cz, size], k) => {
 			const r = seeded(11 + k * 7);
 			const n = 6;
@@ -744,7 +801,10 @@ export const Bushes: React.FC<{ spots: [number, number, number][] }> = ({ spots 
 				const a = (i / n) * Math.PI * 2 + r();
 				const d = i === 0 ? 0 : size * (0.45 + r() * 0.35);
 				const s = size * (i === 0 ? 0.62 : 0.4 + r() * 0.2);
-				l.push({ p: new THREE.Vector3(cx + Math.cos(a) * d, s * 0.8, cz + Math.sin(a) * d * 0.6), s, c: LEAVES[Math.floor(r() * LEAVES.length)] });
+				const p = new THREE.Vector3(cx + Math.cos(a) * d, s * 0.8, cz + Math.sin(a) * d * 0.6);
+				l.push({ p, s, c: LEAVES[Math.floor(r() * LEAVES.length)] });
+				/// neige sur le dessus de chaque boule
+				w.push({ p: new THREE.Vector3(p.x, p.y + s * 0.62, p.z), s: new THREE.Vector3(s * 0.7, s * 0.26, s * 0.62) });
 			}
 			for (let i = 0; i < 6; i++) {
 				const a = r() * Math.PI * 2;
@@ -756,7 +816,7 @@ export const Bushes: React.FC<{ spots: [number, number, number][] }> = ({ spots 
 				});
 			}
 		});
-		return { leaves: l, petals: f };
+		return { leaves: l, petals: f, snow: w };
 	}, [spots]);
 
 	useEffect(() => {
@@ -778,7 +838,14 @@ export const Bushes: React.FC<{ spots: [number, number, number][] }> = ({ spots 
 			(mesh.material as THREE.Material).needsUpdate = true;
 			mesh.computeBoundingSphere();
 		});
-	}, [leaves, petals]);
+		const sm = snowRef.current;
+		if (sm) {
+			const q = new THREE.Quaternion();
+			snow.forEach((item, i) => sm.setMatrixAt(i, matrix.compose(item.p, q, item.s)));
+			sm.instanceMatrix.needsUpdate = true;
+			sm.computeBoundingSphere();
+		}
+	}, [leaves, petals, snow, snowy]);
 
 	return (
 		<group>
@@ -786,10 +853,17 @@ export const Bushes: React.FC<{ spots: [number, number, number][] }> = ({ spots 
 				<icosahedronGeometry args={[1, 2]} />
 				<meshStandardMaterial roughness={0.9} />
 			</instancedMesh>
-			<instancedMesh ref={petalsRef} args={[undefined, undefined, petals.length]}>
-				<icosahedronGeometry args={[1, 1]} />
-				<meshStandardMaterial roughness={0.6} />
-			</instancedMesh>
+			{snowy ? (
+				<instancedMesh ref={snowRef} args={[undefined, undefined, snow.length]}>
+					<sphereGeometry args={[1, 14, 8]} />
+					<meshStandardMaterial color={SNOW_WHITE} roughness={0.95} {...SNOW_GLOW} />
+				</instancedMesh>
+			) : (
+				<instancedMesh ref={petalsRef} args={[undefined, undefined, petals.length]}>
+					<icosahedronGeometry args={[1, 1]} />
+					<meshStandardMaterial roughness={0.6} />
+				</instancedMesh>
+			)}
 		</group>
 	);
 };

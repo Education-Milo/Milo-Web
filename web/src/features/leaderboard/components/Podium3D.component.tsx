@@ -12,6 +12,9 @@ import { POOF_TIMING } from "@features/my-milo/utils/miloPoof";
 import { useHoverOutline } from "@features/home/components/miloSchool/miloSchool.outline";
 import { rankById, rankImage } from "@features/duels/components/lobby/duelRanks";
 import { displayName, type RankingEntry, type RankingScope } from "@features/leaderboard/store/leaderboard.model";
+import { LEADERBOARD_CHRISTMAS, resolveLeaderboardTheme } from "@features/leaderboard/utils/leaderboardTheme";
+import { Snowfall, Snowman, type SnowArea, type SnowmanSpot } from "@features/home/components/miloSchool/miloSchool.seasons";
+import { ChristmasTree, LightString } from "@features/leaderboard/components/podiumChristmas";
 import {
 	Backdrop,
 	Balloons,
@@ -429,6 +432,15 @@ const ConfettiDirector: React.FC<{ burst: number; reduceMotion: boolean; onStart
 };
 
 type Vec3 = [number, number, number];
+/// Noël (cf. leaderboardTheme) : la neige tombe sur toute la scène, jusqu'à la caméra
+const SNOW_AREA: SnowArea = { x0: -8, x1: 8, y0: 0, y1: 7.5, z0: -4, z1: 7 };
+/// (caméra bien plus loin que dans la cour de l'accueil : flocons plus gros)
+const SNOWFLAKE_SIZE = 0.2;
+const XMAS = LEADERBOARD_CHRISTMAS.colors;
+/// Bonhomme de neige sur la pelouse, à l'arrière à gauche (à côté du mât)
+const SNOWMAN_SPOT: SnowmanSpot = { x: -5.7, z: -2.4, yaw: 0.5, scale: 1 };
+/// Sapin décoré sur l'estrade, à droite (à la place des ballons de droite)
+const TREE_SPOT: [number, number, number] = [3.62, STAGE.height, -0.3];
 const LEFT_BALLOONS = [
 	{ offset: [0, 2.15, 0] as Vec3, color: PALETTE.orange, phase: 0 },
 	{ offset: [-0.42, 1.95, 0.1] as Vec3, color: PALETTE.pompon, phase: 1.3 },
@@ -566,6 +578,13 @@ const Podium3D: React.FC<Podium3DProps> = ({ top, scope, reduceMotion, fallback,
 	}, [topKey, cheer, reduceMotion]);
 	const animate = !reduceMotion;
 	const ropeTop = STAGE_TOP + POLE_HEIGHT - 0.05;
+	/// Décorée pour Noël (du 1er décembre au 6 janvier, cf. leaderboardTheme) :
+	/// fixé pour la visite
+	const christmas = useMemo(() => resolveLeaderboardTheme() === "noel", []);
+	const leftBalloons = useMemo(
+		() => (christmas ? LEFT_BALLOONS.map((b, i) => ({ ...b, color: [XMAS[0], XMAS[3], XMAS[2]][i % 3] })) : LEFT_BALLOONS),
+		[christmas],
+	);
 	const [night, setNight] = useState(nightNow);
 	useEffect(() => {
 		const id = window.setInterval(() => setNight(nightNow()), 5 * 60_000);
@@ -603,22 +622,40 @@ const Podium3D: React.FC<Podium3DProps> = ({ top, scope, reduceMotion, fallback,
 				<PodiumLights night={night} />
 				<CameraRig reduceMotion={reduceMotion} focus={focus} />
 				<Suspense fallback={null}>
-					<Backdrop animate={animate} night={night} />
+					<Backdrop animate={animate} night={night} snowy={christmas} />
 				</Suspense>
-				<Forest />
-				<Bushes spots={FOREST_BUSHES} />
+				<Forest snowy={christmas} />
+				<Bushes spots={FOREST_BUSHES} snowy={christmas} />
 				<Stage />
-				<Bushes spots={BUSHES} />
+				<Bushes spots={BUSHES} snowy={christmas} />
 				<StageSpots spots={SPOTS} night={night} />
 				{/* (remontée au changement de vue : la texture est dessinée une fois ; assez
 				    près du podium pour rester entier quand la scène est en plein écran) */}
 				<Easel key={scope} position={[-3.72, STAGE_TOP, -0.4]} rotationY={0.42} subtitle={scope === "global" ? "de Milo" : "des amis"} />
-				<Balloons anchor={[-3.05, STAGE_TOP, -1.25]} balloons={LEFT_BALLOONS} animate={animate} />
-				<Balloons anchor={[3.75, STAGE_TOP, 0.6]} balloons={RIGHT_BALLOONS} animate={animate} />
+				<Balloons anchor={[-3.05, STAGE_TOP, -1.25]} balloons={leftBalloons} animate={animate} />
+				{christmas ? (
+					<ChristmasTree position={TREE_SPOT} night={night} animate={animate} />
+				) : (
+					<Balloons anchor={[3.75, STAGE_TOP, 0.6]} balloons={RIGHT_BALLOONS} animate={animate} />
+				)}
+				{christmas && <Snowman spot={SNOWMAN_SPOT} />}
+				{christmas && animate && <Snowfall count={LEADERBOARD_CHRISTMAS.snowflakes} night={night} animate={animate} area={SNOW_AREA} size={SNOWFLAKE_SIZE} />}
 				<Pole position={[-POLE_X, STAGE_TOP, POLE_Z]} height={POLE_HEIGHT} />
 				<Pole position={[POLE_X, STAGE_TOP, POLE_Z]} height={POLE_HEIGHT} />
-				<Bunting from={[-POLE_X, ropeTop, POLE_Z]} to={[POLE_X, ropeTop, POLE_Z]} sag={0.75} seed={3} animate={animate} />
-				<Bunting from={[-POLE_X, ropeTop - 0.35, POLE_Z]} to={[POLE_X, ropeTop - 0.35, POLE_Z]} sag={1.25} seed={8} animate={animate} />
+				{/* Noël : guirlande lumineuse en haut, fanions rouge, vert, crème et or en bas */}
+				{christmas ? (
+					<LightString from={[-POLE_X, ropeTop, POLE_Z]} to={[POLE_X, ropeTop, POLE_Z]} sag={0.75} night={night} animate={animate} />
+				) : (
+					<Bunting from={[-POLE_X, ropeTop, POLE_Z]} to={[POLE_X, ropeTop, POLE_Z]} sag={0.75} seed={3} animate={animate} />
+				)}
+				<Bunting
+					from={[-POLE_X, ropeTop - 0.35, POLE_Z]}
+					to={[POLE_X, ropeTop - 0.35, POLE_Z]}
+					sag={1.25}
+					seed={8}
+					animate={animate}
+					colors={christmas ? XMAS : undefined}
+				/>
 				{STEPS.map((step) => (
 					<PodiumStep
 						key={top[step.place - 1]?.user_id ?? `libre-${step.place}`}

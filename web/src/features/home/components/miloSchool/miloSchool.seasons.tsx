@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { SNOW_GLOW, SNOW_WHITE } from "@features/home/components/miloSchool/miloSchool.snow";
 
 /// Plan de l'école utile à la déco (passé par MiloSchoolYard, qui le définit :
 /// l'importer d'ici créerait une boucle entre les deux fichiers)
@@ -23,7 +24,15 @@ export interface SchoolPlan {
 /* ================================================================ NEIGE QUI TOMBE */
 
 /// Volume où tombent les flocons : devant l'école, jusqu'à la caméra
-const SNOW_AREA = { x0: -7, x1: 8.5, y0: 0, y1: 6.8, z0: -1.5, z1: 6.5 };
+export interface SnowArea {
+	x0: number;
+	x1: number;
+	y0: number;
+	y1: number;
+	z0: number;
+	z1: number;
+}
+const SNOW_AREA: SnowArea = { x0: -7, x1: 8.5, y0: 0, y1: 6.8, z0: -1.5, z1: 6.5 };
 
 /** Flocon : un rond flou blanc */
 function flakeTexture() {
@@ -44,14 +53,22 @@ function flakeTexture() {
 	return texture;
 }
 
-export const Snowfall: React.FC<{ count: number; night: number; animate: boolean }> = ({ count, night, animate }) => {
+/** `area` : volume où tombent les flocons (par défaut, la cour de l'accueil) ;
+ *  `size` : taille d'un flocon (plus gros pour une caméra plus lointaine) */
+export const Snowfall: React.FC<{ count: number; night: number; animate: boolean; area?: SnowArea; size?: number }> = ({
+	count,
+	night,
+	animate,
+	area = SNOW_AREA,
+	size = 0.085,
+}) => {
 	const points = useRef<THREE.Points>(null);
 	const texture = useMemo(flakeTexture, []);
 	const flakes = useMemo(() => {
 		const positions = new Float32Array(count * 3);
 		const speed = new Float32Array(count);
 		const phase = new Float32Array(count);
-		const { x0, x1, y0, y1, z0, z1 } = SNOW_AREA;
+		const { x0, x1, y0, y1, z0, z1 } = area;
 		for (let i = 0; i < count; i++) {
 			positions[i * 3] = x0 + Math.random() * (x1 - x0);
 			positions[i * 3 + 1] = y0 + Math.random() * (y1 - y0);
@@ -60,7 +77,7 @@ export const Snowfall: React.FC<{ count: number; night: number; animate: boolean
 			phase[i] = Math.random() * Math.PI * 2;
 		}
 		return { positions, speed, phase };
-	}, [count]);
+	}, [count, area]);
 	useEffect(() => () => texture.dispose(), [texture]);
 	/// La nuit, des flocons bleutés et un peu moins blancs
 	const color = useMemo(() => new THREE.Color("#FFFFFF").lerp(new THREE.Color("#C9D4FF"), night), [night]);
@@ -71,7 +88,7 @@ export const Snowfall: React.FC<{ count: number; night: number; animate: boolean
 		const dt = Math.min(delta, 0.1);
 		const t = clock.elapsedTime;
 		const { positions, speed, phase } = flakes;
-		const { x0, x1, y0, y1 } = SNOW_AREA;
+		const { x0, x1, y0, y1 } = area;
 		for (let i = 0; i < count; i++) {
 			const k = i * 3;
 			/// Il tombe en se balançant un peu ; arrivé au sol, il repart d'en haut
@@ -93,7 +110,7 @@ export const Snowfall: React.FC<{ count: number; night: number; animate: boolean
 			<pointsMaterial
 				map={texture}
 				color={color}
-				size={0.085}
+				size={size}
 				sizeAttenuation
 				transparent
 				opacity={0.92}
@@ -106,10 +123,6 @@ export const Snowfall: React.FC<{ count: number; night: number; animate: boolean
 
 /* ================================================================ NEIGE POSÉE */
 
-const SNOW_WHITE = "#F6F9FD";
-/// Un soupçon de lumière propre : la neige reste blanche à l'ombre (sous le
-/// bord du toit, au pied des buissons) au lieu de virer au gris
-const SNOW_GLOW = { emissive: "#DCE6F4", emissiveIntensity: 0.16 } as const;
 
 /** Plusieurs bosses de neige (ellipsoïdes aplatis) en un seul appel de dessin */
 const SnowLumps: React.FC<{ lumps: { position: [number, number, number]; scale: [number, number, number] }[]; castShadow?: boolean }> = ({
@@ -228,7 +241,13 @@ export const BushSnow: React.FC = () => {
 
 /// Sur la pelouse, entre le chemin et la pancarte des missions (sans la
 /// cacher), un peu plus petit que Milo : tourné vers l'élève
-const SNOWMAN_SPOT = { x: 1.5, z: 3.0, yaw: -0.25, scale: 0.82 };
+export interface SnowmanSpot {
+	x: number;
+	z: number;
+	yaw: number;
+	scale: number;
+}
+const SNOWMAN_SPOT: SnowmanSpot = { x: 1.5, z: 3.0, yaw: -0.25, scale: 0.82 };
 
 /** Géométrie posée (déplacée, tournée, mise à l'échelle) avant fusion */
 function placed(geometry: THREE.BufferGeometry, position: [number, number, number], rotation: [number, number, number] = [0, 0, 0], scale: [number, number, number] = [1, 1, 1]) {
@@ -243,7 +262,8 @@ function placed(geometry: THREE.BufferGeometry, position: [number, number, numbe
 /// Bonhomme de neige : trois boules, une carotte, des yeux et des boutons de
 /// charbon, une écharpe rouge, un chapeau et deux bras en branches. Les pièces
 /// d'une même matière sont fusionnées : cinq appels de dessin en tout.
-export const Snowman: React.FC = () => {
+/// `spot` : où il se tient (par défaut, sur la pelouse de l'accueil).
+export const Snowman: React.FC<{ spot?: SnowmanSpot }> = ({ spot = SNOWMAN_SPOT }) => {
 	const parts = useMemo(() => {
 		const sphere = (r: number, w = 20, h = 14) => new THREE.SphereGeometry(r, w, h);
 		const snow = mergeGeometries([
@@ -278,7 +298,7 @@ export const Snowman: React.FC = () => {
 	}, []);
 	useEffect(() => () => Object.values(parts).forEach((g) => g.dispose()), [parts]);
 	return (
-		<group position={[SNOWMAN_SPOT.x, 0, SNOWMAN_SPOT.z]} rotation-y={SNOWMAN_SPOT.yaw} scale={SNOWMAN_SPOT.scale}>
+		<group position={[spot.x, 0, spot.z]} rotation-y={spot.yaw} scale={spot.scale}>
 			<mesh geometry={parts.snow} castShadow receiveShadow>
 				<meshStandardMaterial color={SNOW_WHITE} roughness={0.95} {...SNOW_GLOW} />
 			</mesh>
