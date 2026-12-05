@@ -19,7 +19,6 @@ import {
 import { CLASSROOM_MODEL } from "@features/milo-scene/utils/classroomAssets";
 import { CHRISTMAS_DECOR, resolveClassroomTheme } from "@features/milo-scene/utils/classroomTheme";
 import ChristmasDecor from "@features/milo-scene/components/ChristmasDecor.component";
-import { useSantaHat } from "@features/milo-scene/hooks/useSantaHat";
 import {
 	MILO_REST_YAW,
 	MILO_SCALE,
@@ -129,8 +128,6 @@ interface MiloModelProps {
 	activeAnimation: string;
 	/** Entrée en classe : Milo arrive par la porte et bondit à sa place */
 	entrance: Entrance;
-	/** Salle décorée pour Noël : Milo met son bonnet */
-	santaHat: boolean;
 	/** Sa craie touche le tableau : la leçon peut s'écrire */
 	onChalkReady?: () => void;
 }
@@ -146,7 +143,7 @@ const MILO_REST_ROTATION: [number, number, number] = [0, MILO_REST_YAW, 0];
 /// sous le cadre, devant l'ardoise)
 const BOARD_DUST = { left: -4.4, right: 3.7, y: 1.95, z: 0.66 };
 
-function MiloModel({ modelPath, activeAnimation, entrance, santaHat, onChalkReady }: MiloModelProps) {
+function MiloModel({ modelPath, activeAnimation, entrance, onChalkReady }: MiloModelProps) {
 	const group = useRef<THREE.Group>(null);
 	/// Déplace Milo pendant l'entrée ; à sa place, il ne change rien
 	const mover = useRef<THREE.Group>(null);
@@ -386,8 +383,6 @@ function MiloModel({ modelPath, activeAnimation, entrance, santaHat, onChalkRead
 	useFrame((state) => {
 		updateAngelCircleGlow(scene, state.clock.elapsedTime);
 	});
-
-	useSantaHat(scene, santaHat);
 
 	return (
 		<>
@@ -944,7 +939,6 @@ const ClassroomScene3D: React.FC<ClassroomScene3DProps> = ({
 					modelPath={MILO_MODEL_PATH}
 					activeAnimation={activeAnimation}
 					entrance={entrance}
-					santaHat={theme === "noel" && CHRISTMAS_DECOR.santaHat}
 					onChalkReady={onChalkReady}
 				/>
 				<LandingDust entrance={entrance} line={BOARD_DUST} />

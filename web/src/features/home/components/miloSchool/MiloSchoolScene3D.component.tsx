@@ -18,7 +18,6 @@ import { useMiloGaze } from "@features/landing/hooks/useMiloGaze";
 import { useHoverOutline } from "@features/home/components/miloSchool/miloSchool.outline";
 import MiloSchoolYard, { SCHOOL } from "@features/home/components/miloSchool/MiloSchoolYard.component";
 import { homeSeasonLook, type HomeSeasonLook } from "@features/home/utils/homeTheme";
-import { useSantaHat } from "@features/milo-scene/hooks/useSantaHat";
 import MiloSchoolCanvas from "@features/home/components/miloSchool/MiloSchoolCanvas.component";
 import { ARRIVAL, ArrivalClock, Arrive } from "@features/home/components/miloSchool/miloSchool.arrival";
 import { MiloFootsteps, type FootGround } from "@features/home/components/miloSchool/miloSchool.footsteps";
@@ -477,9 +476,6 @@ const SchoolMilo: React.FC<SchoolMiloProps> = ({ bridge, gaze, reducedMotion, ni
 	useLayoutEffect(() => {
 		applyEquippedAccessories(scene, equippedMeshNames);
 	}, [scene, equippedMeshNames]);
-	/// Bonnet de Père Noël l'hiver (comme en classe), sauf s'il porte déjà un chapeau
-	useSantaHat(scene, look.santaHat);
-
 	useMiloGaze(scene, gaze);
 	/// Contour blanc au survol (Milo est cliquable)
 	useHoverOutline(body, () => bridge.hovered === "milo" && state.current.phase === "idle", [scene]);

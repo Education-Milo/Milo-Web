@@ -25,8 +25,6 @@ export const CHRISTMAS_DECOR = {
 	snowIndoors: true,
 	/** Neige derrière la porte et les fenêtres, jardin enneigé */
 	snowOutdoors: true,
-	/** Milo porte un bonnet de Père Noël (sauf s'il a déjà un chapeau) */
-	santaHat: true,
 } as const;
 
 export type ClassroomThemeSetting = "auto" | "noel" | "normal";

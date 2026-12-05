@@ -37,8 +37,6 @@ export interface HomeSeasonLook {
 	lights: boolean;
 	/** Fleurs dans les buissons, papillons le jour, lucioles la nuit */
 	wildlife: boolean;
-	/** Milo porte un bonnet de Père Noël (sauf s'il a déjà un chapeau) */
-	santaHat: boolean;
 	/** Phrases de saison ajoutées à ce que Milo dit dans sa bulle */
 	lines: string[];
 }
@@ -51,7 +49,6 @@ export const HOME_SEASONS: Record<HomeSeason, HomeSeasonLook> = {
 		snowman: false,
 		lights: false,
 		wildlife: true,
-		santaHat: false,
 		lines: [],
 	},
 	noel: {
@@ -61,7 +58,6 @@ export const HOME_SEASONS: Record<HomeSeason, HomeSeasonLook> = {
 		snowman: true,
 		lights: true,
 		wildlife: false,
-		santaHat: true,
 		lines: [
 			"Il neige ! ❄️ Parfait pour réviser bien au chaud.",
 			"Tu as vu mon bonhomme de neige ? ⛄ Je l'ai fait ce matin !",
