@@ -610,9 +610,14 @@ export const useMiloScene = (
 	// ─── Sorties ─────────────────────────────────────────────────────────────
 	// Retour à la page d'où l'élève est entré en classe, et non d'un cran
 	// d'historique : changer de leçon depuis la classe empile des entrées
+	/// Page où mène « Quitter » : celle d'où l'élève est entré en classe
+	const exitPath = useCallback(
+		() => getClassroomExitPath() ?? (hasLesson ? ROUTES.COURSES : ROUTES.HOME),
+		[hasLesson],
+	);
 	const handleBackToLessons = useCallback(() => {
-		navigate(getClassroomExitPath() ?? (hasLesson ? ROUTES.COURSES : ROUTES.HOME));
-	}, [navigate, hasLesson]);
+		navigate(exitPath());
+	}, [navigate, exitPath]);
 
 	const handleBackToLesson = useCallback(() => {
 		if (!hasLesson) {
@@ -688,6 +693,7 @@ export const useMiloScene = (
 		reviseNotes,
 
 		// Sorties
+		exitPath,
 		handleBackToLessons,
 		handleBackToLesson,
 		handleStartOpenQuestion,

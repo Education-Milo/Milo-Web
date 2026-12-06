@@ -36,6 +36,7 @@ import {
 } from "@features/milo-scene/components/ClassroomEntrance.component";
 import { useMiloGaze } from "@features/landing/hooks/useMiloGaze";
 import ChalkFx, { type ChalkState } from "@features/milo-scene/components/ChalkFx.component";
+import { classroomIris } from "@features/milo-scene/utils/classroomIris";
 
 /// Décor 3D de la salle : la classe, Milo, le tableau et la feuille. Le texte
 /// du tableau et de la feuille est du HTML projeté sur leur surface 3D (drei
@@ -137,6 +138,9 @@ const EASTER_EGG_CLIPS = ["67", "HatLook", "Hello"];
 /// Pose « ta-da » jouée quand Milo atterrit à sa place
 const ENTRANCE_CLIP = "Arrival";
 const MILO_SPOT_ARRAY = MILO_SPOT.toArray();
+/// Rideau en cercle à la sortie : depuis l'os de la tête (la base du crâne),
+/// le centre de la tête et le haut des oreilles, en unités de son modèle
+const IRIS_HEAD = { center: 1.35 * MILO_SCALE, top: 3.1 * MILO_SCALE, margin: 1.15 };
 const MILO_UNSPOT_ARRAY = MILO_SPOT.clone().negate().toArray();
 const MILO_REST_ROTATION: [number, number, number] = [0, MILO_REST_YAW, 0];
 /// Quand Milo atterrit, la poussière de craie tombe du haut du tableau (juste
@@ -165,6 +169,31 @@ function MiloModel({ modelPath, activeAnimation, entrance, onChalkReady }: MiloM
 	/// La craie, lue chaque image par ChalkFx
 	const chalk = useMemo<ChalkState>(() => ({ holding: false, touching: false }), []);
 	const { equippedMeshNames, accessoryMeshNames } = useEquippedMeshNames();
+
+	/// Sortie vers l'accueil : le rideau en cercle se referme sur sa tête
+	/// (position à l'écran calculée à la demande, à chaque image du rideau)
+	const getThree = useThree((state) => state.get);
+	useEffect(() => {
+		const head = scene?.getObjectByName("DEF-head");
+		if (!head) return;
+		const probe = new THREE.Vector3();
+		const locate = () => {
+			const { camera, size } = getThree();
+			const toScreen = (lift: number) => {
+				head.getWorldPosition(probe);
+				probe.y += lift;
+				probe.project(camera);
+				return [((probe.x + 1) / 2) * size.width, ((1 - probe.y) / 2) * size.height] as const;
+			};
+			const [cx, cy] = toScreen(IRIS_HEAD.center);
+			const [tx, ty] = toScreen(IRIS_HEAD.top);
+			return { x: size.left + cx, y: size.top + cy, r: Math.hypot(tx - cx, ty - cy) * IRIS_HEAD.margin };
+		};
+		classroomIris.locate = locate;
+		return () => {
+			if (classroomIris.locate === locate) classroomIris.locate = null;
+		};
+	}, [scene, getThree]);
 
 	/// Dès la phase de rendu : masque les accessoires non équipés et désactive
 	/// le frustum culling (sinon les petits maillages du visage disparaissent)

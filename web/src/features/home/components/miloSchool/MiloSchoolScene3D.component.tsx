@@ -80,6 +80,12 @@ const POINT_FADE = 0.45;
 /// Bulle : à gauche de la tête (carte large) ou au-dessus (carte étroite)
 const BUBBLE_SIDE_OFFSET = new THREE.Vector3(-0.32, 0.38, 0);
 const BUBBLE_ABOVE_OFFSET = new THREE.Vector3(0, 0.82, 0);
+/// Entrée en classe : le rideau en cercle se referme sur la tête de Milo (son
+/// centre, un peu au-dessus de l'os de la tête), assez grand pour l'encadrer
+/// avec ses oreilles (rayon : un peu plus que du centre au sommet du crâne)
+const IRIS_CENTER_OFFSET = new THREE.Vector3(0, 0.3, 0);
+const IRIS_TOP_OFFSET = new THREE.Vector3(0, 0.85, 0);
+const IRIS_MARGIN = 1.15;
 /// Quand il invite l'élève à entrer, Milo se tourne un peu vers la porte :
 /// assez pour que son doigt (clip « Point ») la montre, la tête vers l'élève
 const INVITE_YAW = 0.45;
@@ -95,9 +101,8 @@ const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 
 const MAIL_DIR = new THREE.Vector3();
 
 /// Entrée en classe : la caméra s'approche peu à peu de la porte, derrière
-/// Milo, jusqu'à s'y engouffrer quand la lumière de la classe envahit
-/// l'écran (même durée que la marche, plus le temps du fondu : la page
-/// change à ce moment-là)
+/// Milo, jusqu'à s'y engouffrer quand le rideau en cercle se ferme (même
+/// durée que la marche, plus un instant : la page change à ce moment-là)
 const DOOR_SECONDS = (ENTRY_MS + 200) / 1000;
 const DOOR_FOV = 26;
 /// Face à la porte, assez près pour que l'embrasure remplisse presque l'écran
@@ -757,6 +762,19 @@ const SchoolMilo: React.FC<SchoolMiloProps> = ({ bridge, gaze, reducedMotion, ni
 				bubble.style.setProperty("--hx", `${hx}px`);
 				bubble.style.setProperty("--hy", `${hy}px`);
 			}
+		}
+
+		/// Entrée en classe, ou retour : le rideau en cercle suit la tête de Milo
+		/// (px dans la fenêtre : la toile n'est pas forcément collée au coin de l'écran)
+		if ((bridge.phase === "entering" || bridge.phase === "exiting") && head) {
+			head.getWorldPosition(anchor.head);
+			const { size } = get();
+			const [cx, cy] = project(IRIS_CENTER_OFFSET);
+			const [tx, ty] = project(IRIS_TOP_OFFSET);
+			const iris = bridge.iris ?? (bridge.iris = { x: 0, y: 0, r: 0 });
+			iris.x = size.left + cx;
+			iris.y = size.top + cy;
+			iris.r = Math.hypot(tx - cx, ty - cy) * IRIS_MARGIN;
 		}
 	});
 

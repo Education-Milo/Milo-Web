@@ -1,0 +1,19 @@
+/* Rideau en cercle des dessins animés (cf. utils/irisTransition.ts) : un écran
+   noir percé d'un cercle, qui se referme sur Milo puis se rouvre sur la page
+   suivante. Le cercle est redessiné à chaque image par le script (variables
+   --iris-x, --iris-y, --iris-r) ; le bord garde 1,5 px de fondu pour rester net
+   sans crénelage. */
+.iris-curtain {
+	/* Encre Milo assombrie : un noir chaud, celui des génériques de cartoon */
+	--iris-ink: #170d09;
+	--iris-ink: color-mix(in srgb, var(--milo-encre) 55%, #000);
+	position: fixed;
+	inset: 0;
+	z-index: 10050; /* au-dessus du menu, des fenêtres et des notifications */
+	pointer-events: auto; /* pendant le rideau, plus aucun clic ne passe */
+	background: radial-gradient(
+		circle at var(--iris-x, 50%) var(--iris-y, 50%),
+		transparent var(--iris-r, 0px),
+		var(--iris-ink) calc(var(--iris-r, 0px) + 1.5px)
+	);
+}

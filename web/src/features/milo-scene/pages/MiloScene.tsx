@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useLocation, useParams } from "react-router-dom";
 import {
@@ -23,6 +23,9 @@ import ClassroomScene3D from "@features/milo-scene/components/ClassroomScene3D.c
 import ClassroomFlat from "@features/milo-scene/components/ClassroomFlat.component";
 import ClassroomLoading from "@features/milo-scene/components/ClassroomLoading.component";
 import { isWebGLAvailable } from "@shared/utils/webgl";
+import { afterLiveTime, closeIris, irisClosed, openIris } from "@shared/utils/irisTransition";
+import { ROUTES } from "@shared/constants/routes";
+import { classroomIris } from "@features/milo-scene/utils/classroomIris";
 import LessonBoard, { type PassageAction } from "@features/milo-scene/components/LessonBoard.component";
 import MiloAnswer from "@features/milo-scene/components/MiloAnswer.component";
 import SheetPaper, { type SheetMode } from "@features/milo-scene/components/SheetPaper.component";
@@ -55,6 +58,10 @@ const HINT_STORAGE_KEY = "milo-class-hint-seen";
 /// Si l'entrée de Milo ne se termine jamais (scène 3D en panne, onglet en
 /// arrière-plan…), l'interface apparaît quand même
 const ENTRANCE_FALLBACK_MS = 8000;
+/// Arrivée par la porte de l'accueil, rideau fermé : au-delà de ce délai, la
+/// classe n'est pas prête (elle se télécharge), on rouvre le rideau sur
+/// l'écran de chargement
+const IRIS_WAIT_MS = 1500;
 /// Ce qu'un clic peut toucher sans reposer la feuille ou le post-it en main :
 /// l'objet lui-même, la barre du haut, les fenêtres (aide, confirmation…)
 const HELD_OR_UI = [
@@ -213,6 +220,54 @@ const MiloScene: React.FC = () => {
 		markSceneReady();
 		handleIntroDone();
 	}, [hasWebGL, markSceneReady, handleIntroDone]);
+
+	/// Arrivée par la porte de l'accueil : le rideau en cercle s'est fermé sur
+	/// Milo. Si la classe est vite prête, l'écran reste noir pendant sa mise en
+	/// place (elle fige un instant la page : ça ne se voit pas), sans écran de
+	/// chargement, et le rideau se rouvre sur Milo qui entre en classe (cf.
+	/// EntranceDirector). Si elle tarde, il se rouvre sur l'écran de chargement.
+	const [irisEntry, setIrisEntry] = useState(irisClosed);
+	useEffect(() => {
+		if (!irisEntry) return;
+		/// (sans 3D, pas d'entrée de Milo : la classe à plat s'affiche aussitôt)
+		if (!hasWebGL) {
+			openIris();
+			return;
+		}
+		if (scene.sceneReady) return;
+		/// (temps « vivant » : le moment où la classe fige la page en se
+		/// construisant ne compte pas, sinon le délai s'écoulait pendant ce
+		/// blocage, juste avant qu'elle soit prête)
+		return afterLiveTime(IRIS_WAIT_MS, () => {
+			setIrisEntry(false);
+			openIris();
+		});
+	}, [irisEntry, hasWebGL, scene.sceneReady]);
+
+	/// Quitter la classe pour l'accueil : le rideau en cercle se referme, vite,
+	/// sur Milo, et l'accueil le rouvre (vite aussi) sur Milo qui ressort de la
+	/// classe. Vers une autre page (les cours…), on part tout de suite.
+	const { exitPath, handleBackToLessons } = scene;
+	const leaving = useRef(false);
+	const mounted = useRef(true);
+	useEffect(() => {
+		mounted.current = true;
+		return () => {
+			mounted.current = false;
+		};
+	}, []);
+	const leaveClassroom = useCallback(() => {
+		if (leaving.current) return;
+		if (exitPath() !== ROUTES.HOME || !hasWebGL || reduceMotion) {
+			handleBackToLessons();
+			return;
+		}
+		leaving.current = true;
+		void closeIris(() => classroomIris.locate?.() ?? null, { fast: true }).then(() => {
+			if (mounted.current) handleBackToLessons();
+			else openIris();
+		});
+	}, [exitPath, handleBackToLessons, hasWebGL, reduceMotion]);
 
 	// L'écran de chargement reste monté le temps de son fondu de sortie
 	useEffect(() => {
@@ -458,7 +513,7 @@ const MiloScene: React.FC = () => {
 					<img src="/landing/emoji/light_bulb.webp" alt="" aria-hidden="true" />
 					<p>{scene.loadError}</p>
 					<div className="cls-board-state-actions">
-						<button type="button" className="cls-btn cls-btn--ghost-chalk" onClick={scene.handleBackToLessons}>
+						<button type="button" className="cls-btn cls-btn--ghost-chalk" onClick={leaveClassroom}>
 							Revenir aux leçons
 						</button>
 						<button type="button" className="cls-btn cls-btn--primary" onClick={scene.retryLoad}>
@@ -702,7 +757,7 @@ const MiloScene: React.FC = () => {
 
 				{!narrow && isFreeChatMode && (
 					<footer className="cls-board-nav cls-board-nav--end">
-						<button type="button" className="cls-btn cls-btn--primary cls-btn--sm" onClick={scene.handleBackToLessons}>
+						<button type="button" className="cls-btn cls-btn--primary cls-btn--sm" onClick={leaveClassroom}>
 							Terminer la discussion
 							<ArrowRight size={18} aria-hidden="true" />
 						</button>
@@ -806,7 +861,7 @@ const MiloScene: React.FC = () => {
 
 	return (
 		<div className={`cls-root${narrow ? " is-narrow" : ""}`}>
-			{hasWebGL && !isOverlayGone && <ClassroomLoading done={scene.sceneReady} />}
+			{hasWebGL && !isOverlayGone && !irisEntry && <ClassroomLoading done={scene.sceneReady} />}
 
 			{!hasWebGL ? (
 				<ClassroomFlat
@@ -1017,7 +1072,7 @@ const MiloScene: React.FC = () => {
 								)}
 
 								{isFreeChatMode && (
-									<button type="button" className="cls-btn cls-btn--primary" onClick={scene.handleBackToLessons}>
+									<button type="button" className="cls-btn cls-btn--primary" onClick={leaveClassroom}>
 										Terminer
 										<ArrowRight size={18} aria-hidden="true" />
 									</button>
@@ -1107,7 +1162,7 @@ const MiloScene: React.FC = () => {
 							onClick={() => {
 								setShowLeave(false);
 								speech.stop();
-								scene.handleBackToLessons();
+								leaveClassroom();
 							}}
 						>
 							<X size={18} aria-hidden="true" />

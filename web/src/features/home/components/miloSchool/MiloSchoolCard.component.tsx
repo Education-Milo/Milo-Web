@@ -30,6 +30,7 @@ import MiloSchoolScene3D from "@features/home/components/miloSchool/MiloSchoolSc
 import { homeSeasonLook } from "@features/home/utils/homeTheme";
 import "@features/home/styles/MiloSchool.css";
 import { isWebGLAvailable } from "@shared/utils/webgl";
+import { IRIS_CLOSE_MS, afterLiveTime, closeIris, irisClosed, openIris } from "@shared/utils/irisTransition";
 
 /// L'accueil de l'élève, en grand : Milo devant sa salle de classe. La porte
 /// mène à la discussion, la pancarte aux missions du jour, la boîte aux
@@ -43,9 +44,14 @@ const TYPE_MS = 26;
 const POKE_MS = 3000;
 /// Laisse le temps de passer du bouton à la porte sans que celle-ci claque
 const CLOSE_DELAY_MS = 260;
-/// Milo est entré : l'écran s'illumine (la lumière monte pendant qu'il passe
-/// la porte), la porte se referme, on entre en classe
-const NAVIGATE_AFTER_MS = ENTRY_MS + 200;
+/// Entrée en classe : un rideau en cercle, comme dans les dessins animés, se
+/// referme sur Milo quand il arrive à la porte ; il l'encadre un instant dans
+/// l'embrasure, puis l'écran devient noir quand il entre, et on change de page
+/// (la salle de classe rouvre le rideau sur son écran de chargement)
+const IRIS_AT_MS = Math.max(0, ENTRY_MS + 80 - IRIS_CLOSE_MS);
+/// Retour de la classe, rideau fermé : si l'école n'est pas prête dans ce
+/// délai (page rechargée en classe…), il se rouvre sur l'affiche d'attente
+const IRIS_WAIT_MS = 600;
 /// En dessous de ce rapport largeur / hauteur, la pancarte et la boîte aux
 /// lettres sortent du cadre : elles deviennent des boutons
 const WIDE_ASPECT = 1.2;
@@ -54,11 +60,6 @@ const BOTTOM_MARGIN_PX = 28;
 /// Milo ressort de la classe : la scène prévient quand il est arrivé ; au cas
 /// où elle ne tournerait pas (onglet en arrière-plan…), on n'attend pas plus
 const EXIT_FALLBACK_MS = EXIT_MS * 2.5;
-/// La lumière de la classe monte le temps de la marche (la caméra, elle,
-/// s'approche de la porte : voir la scène)
-const ENTRY_TIMING = {
-	"--ecl-flash": `${NAVIGATE_AFTER_MS}ms`,
-} as React.CSSProperties;
 /// Posée sur <html> pendant l'entrée en classe : le menu s'efface et la scène
 /// prend tout l'écran (voir Home.css)
 const ENTERING_CLASS = "hp-entering-class";
@@ -121,8 +122,10 @@ const MiloSchoolCard: React.FC<MiloSchoolCardProps> = ({
 			created.phase = "exiting";
 			created.doorOpen = true;
 		}
-		/// Mouvements réduits : la scène est déjà en place, rien n'arrive par la droite
-		if (reducedMotion) {
+		/// Mouvements réduits : la scène est déjà en place, rien n'arrive par la
+		/// droite. De même au retour de la classe derrière le rideau en cercle :
+		/// il se rouvre sur Milo à la porte, sans attendre que l'école arrive.
+		if (reducedMotion || (comingBack && irisClosed())) {
 			created.arrival = Number.POSITIVE_INFINITY;
 			created.arrived = true;
 		}
@@ -150,6 +153,7 @@ const MiloSchoolCard: React.FC<MiloSchoolCardProps> = ({
 	const invites = useRef(0);
 	const closeTimer = useRef<number | undefined>(undefined);
 	const timers = useRef<number[]>([]);
+	const mounted = useRef(true);
 
 	const talk = useMemo(
 		() => ({ firstName, streak, weakSubject, pendingMissions, unreadNews }),
@@ -192,6 +196,13 @@ const MiloSchoolCard: React.FC<MiloSchoolCardProps> = ({
 		return () => window.clearInterval(id);
 	}, []);
 
+	useEffect(() => {
+		mounted.current = true;
+		return () => {
+			mounted.current = false;
+		};
+	}, []);
+
 	useEffect(
 		() => () => {
 			window.clearTimeout(closeTimer.current);
@@ -214,8 +225,20 @@ const MiloSchoolCard: React.FC<MiloSchoolCardProps> = ({
 	/// Retour de la classe : une fois la scène affichée, Milo ressort en
 	/// marchant ; la scène referme la porte et le ramène à sa place
 	useEffect(() => inClassroom.set(false), []);
+	/// Retour de la classe, rideau en cercle fermé (cf. irisTransition) : il se
+	/// rouvre, vite, sur Milo qui ressort (ci-dessous) ; sans sortie de Milo,
+	/// ou si l'école tarde, depuis le centre de l'écran
+	useEffect(() => {
+		if (!irisClosed() || (comingBack && loaded)) return;
+		if (!comingBack) {
+			openIris(undefined, { fast: true });
+			return;
+		}
+		return afterLiveTime(IRIS_WAIT_MS, () => openIris(undefined, { fast: true }));
+	}, [comingBack, loaded]);
 	useEffect(() => {
 		if (mode !== "exit" || !loaded) return;
+		openIris(() => bridge.iris, { fast: true });
 		const done = () => {
 			bridge.onExitDone = null;
 			setMode((current) => (current === "exit" ? "idle" : current));
@@ -315,12 +338,19 @@ const MiloSchoolCard: React.FC<MiloSchoolCardProps> = ({
 		/// La porte reste ouverte : la caméra s'y engouffre derrière Milo
 		const rect = cardRef.current?.getBoundingClientRect();
 		bridge.cover = rect ? { width: rect.width, height: rect.height } : null;
+		bridge.iris = null;
 		bridge.phase = "entering";
 		bridge.doorOpen = true;
 		document.documentElement.classList.add(ENTERING_CLASS);
 		setLine(ENTER_LINE);
 		setMode("enter");
-		later(() => navigate(ROUTES.MILO), NAVIGATE_AFTER_MS);
+		/// (le rideau suit la tête de Milo, que la scène écrit dans le pont)
+		later(() => {
+			void closeIris(() => bridge.iris).then(() => {
+				if (mounted.current) navigate(ROUTES.MILO);
+				else openIris();
+			});
+		}, IRIS_AT_MS);
 	}, [bridge, loaded, navigate, reducedMotion]);
 
 	const poke = useCallback(() => {
@@ -364,7 +394,6 @@ const MiloSchoolCard: React.FC<MiloSchoolCardProps> = ({
 	return (
 		<section
 			ref={setRoot}
-			style={ENTRY_TIMING}
 			className={[
 				"ecl-card",
 				focus && "is-focused",
@@ -404,7 +433,6 @@ const MiloSchoolCard: React.FC<MiloSchoolCardProps> = ({
 					unreadNews={unreadNews}
 					onReady={handleReady}
 				/>
-				<div className="ecl-flash" />
 			</div>
 
 			{/* Titre Luckiest avec un seul mot en orange, puis le chapeau.

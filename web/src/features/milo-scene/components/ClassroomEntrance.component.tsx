@@ -12,11 +12,13 @@ import { CLASSROOM_MODEL } from "@features/milo-scene/utils/classroomAssets";
 import {
 	ENTRANCE_END,
 	LAND_AT,
+	MILO_SCALE,
 	TAKEOFF_AT,
 	sampleEntrance,
 	skipEntrance,
 	type Entrance,
 } from "@features/milo-scene/utils/classroomEntrance";
+import { openIris } from "@shared/utils/irisTransition";
 
 /// Mise en scène de l'entrée en classe (voir utils/classroomEntrance) : la
 /// caméra qui suit Milo, et la porte du fond qui s'ouvre sur le jardin.
@@ -43,6 +45,11 @@ const MILO_LOOK_LEAD = 0.5;
 const CAMERA_DAMPING = 9;
 /// Secousse quand Milo atterrit
 const SHAKE = { amplitude: 0.07, duration: 0.45 };
+/// Arrivée par la porte de l'accueil : le rideau en cercle se rouvre sur Milo,
+/// derrière la porte qui s'ouvre. Il l'encadre en entier : centré à mi-hauteur,
+/// jusqu'au-dessus de sa tête (unités de son modèle : crâne ≈ 7, oreilles ≈ 8),
+/// et jamais minuscule sur un petit écran (part du petit côté de la toile)
+const IRIS = { center: 3.6 * MILO_SCALE, top: 7.3 * MILO_SCALE, margin: 1.1, minShare: 0.07, followFor: 2.2 };
 
 const smoothstep = (a: number, b: number, x: number) => {
 	const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1);
@@ -90,6 +97,9 @@ export const EntranceDirector: React.FC<EntranceDirectorProps> = ({
 			skipSeen: skipSignal,
 			landed: false,
 			done: false,
+			probe: new THREE.Vector3(),
+			iris: { x: 0, y: 0, r: 0 },
+			irisAsked: false,
 		}),
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- état créé une fois
 		[],
@@ -145,6 +155,26 @@ export const EntranceDirector: React.FC<EntranceDirectorProps> = ({
 			camera.position.y += Math.sin(since * 61 + 1) * SHAKE.amplitude * 0.7 * fade;
 		}
 		camera.lookAt(e.look);
+
+		/// Le rideau en cercle (s'il est fermé) suit Milo pendant qu'il se rouvre
+		if (running && e.t < IRIS.followFor) {
+			camera.updateMatrixWorld();
+			const toScreen = (height: number) => {
+				s.probe.copy(e.position);
+				s.probe.y += height;
+				s.probe.project(camera);
+				return [((s.probe.x + 1) / 2) * size.width, ((1 - s.probe.y) / 2) * size.height];
+			};
+			const [cx, cy] = toScreen(IRIS.center);
+			const [tx, ty] = toScreen(IRIS.top);
+			s.iris.x = size.left + cx;
+			s.iris.y = size.top + cy;
+			s.iris.r = Math.max(Math.hypot(tx - cx, ty - cy) * IRIS.margin, Math.min(size.width, size.height) * IRIS.minShare);
+			if (!s.irisAsked) {
+				s.irisAsked = true;
+				openIris(() => s.iris);
+			}
+		}
 
 		if (!s.landed && e.t >= LAND_AT) {
 			s.landed = true;

@@ -139,28 +139,6 @@
 	.ecl-placeholder-wait i { animation: none; }
 }
 
-/* Lumière chaude de la classe qui envahit l'écran, juste avant d'y entrer */
-.ecl-flash {
-	position: absolute;
-	inset: 0;
-	background: radial-gradient(70% 80% at 58% 50%, #fff6e0 0%, #ffd9a0 45%, rgba(255, 190, 120, 0.85) 100%);
-	opacity: 0;
-	pointer-events: none;
-}
-/* (elle monte quand Milo passe la porte, et remplit l'écran au départ) */
-.ecl-card.is-entering .ecl-flash {
-	animation: ecl-flash var(--ecl-flash, 1.8s) ease-in forwards;
-}
-@keyframes ecl-flash {
-	0%,
-	66% {
-		opacity: 0;
-	}
-	100% {
-		opacity: 1;
-	}
-}
-
 /* ------------------------------------------------ titre d'accueil */
 
 .ecl-hello {

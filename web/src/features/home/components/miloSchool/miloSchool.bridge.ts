@@ -49,6 +49,11 @@ export interface MiloSchoolBridge {
 	 *  sous le menu qui s'efface. La caméra garde ce cadrage, puis se recentre
 	 *  sur la porte : l'image ne saute pas quand la toile grandit. */
 	cover: { width: number; height: number } | null;
+	/** Entrée en classe : où se referme le rideau en cercle (px, dans la
+	 *  fenêtre) : centré sur la tête de Milo, assez grand pour l'encadrer ;
+	 *  au retour, où il se rouvre. Écrit par la scène à chaque image, tant que
+	 *  Milo rentre en classe ou en ressort. */
+	iris: { x: number; y: number; r: number } | null;
 	/** Écran large : la pancarte des missions et la boîte aux lettres sont dans le cadre */
 	wide: boolean;
 	/** Élément survolé dans la scène (la scène l'écrit aussi pour ses animations) */
@@ -73,6 +78,7 @@ export const createMiloSchoolBridge = (): MiloSchoolBridge => ({
 	arrived: false,
 	onArrived: null,
 	cover: null,
+	iris: null,
 	wide: true,
 	hovered: null,
 	onHover: null,
