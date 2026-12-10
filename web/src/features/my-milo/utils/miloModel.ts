@@ -73,6 +73,12 @@ const BODY_PART_NAMES = new Set([BODY_MESH_NAME, TORSO_MESH_NAME]);
 /// l'accessoire est visible, le torse de Milo est masqué.
 export const COVERS_TORSO_FLAG = "cache_torse";
 
+/// Clé de forme (shape key Blender → morph target three) d'un accessoire qui
+/// se porte par-dessus les hauts : l'écharpe a ses pans posés sur la
+/// fourrure, et cette clé les avance par-dessus le vêtement. Activée quand un
+/// haut est porté, comme le torse est masqué (cf. updateTorsoVisibility).
+export const OVER_TOP_MORPH = "sur_haut";
+
 /// Hauts connus, au cas où un .glb serait exporté sans les propriétés
 /// personnalisées (option « Custom Properties » décochée)
 const KNOWN_TORSO_COVERING_MESH_NAMES = new Set(["tshirt"]);
@@ -139,8 +145,10 @@ export function coversTorso(accessory: THREE.Object3D) {
 	);
 }
 
-/// Masque le torse de Milo si un haut visible le recouvre, l'affiche sinon.
-/// Sans effet sur un ancien .glb qui n'a pas de torse séparé.
+/// Masque le torse de Milo si un haut visible le recouvre, l'affiche sinon,
+/// et passe alors par-dessus le haut les accessoires faits pour (écharpe,
+/// cf. OVER_TOP_MORPH). Sans effet sur un ancien .glb qui n'a pas de torse
+/// séparé.
 export function updateTorsoVisibility(scene: THREE.Object3D) {
 	let covered = false;
 	forEachAccessoryRoot(scene, (accessory) => {
@@ -148,6 +156,11 @@ export function updateTorsoVisibility(scene: THREE.Object3D) {
 	});
 	scene.traverse((child) => {
 		if (child.name === TORSO_MESH_NAME) child.visible = !covered;
+		const mesh = child as THREE.Mesh;
+		const over = mesh.morphTargetDictionary?.[OVER_TOP_MORPH];
+		if (over !== undefined && mesh.morphTargetInfluences) {
+			mesh.morphTargetInfluences[over] = covered ? 1 : 0;
+		}
 	});
 }
 
