@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
 	CheckCircle2,
 	ChevronRight,
@@ -80,7 +80,18 @@ const CoursePicker: React.FC<CoursePickerProps> = ({ currentLessonId }) => {
 	const chapter = useMemo(() => course?.chapters.find((c) => c.id === chapterId), [course, chapterId]);
 	const levelSubjects = subjects.filter((s) => s.level === level);
 
+	/// Changement d'étape : la tuile cliquée disparaît et le focus était
+	/// perdu. On le place sur le titre de la nouvelle étape (WCAG 2.4.3).
+	const focusTitle = useRef(false);
+	const titleRef = useRef<HTMLHeadingElement>(null);
+	useEffect(() => {
+		if (!focusTitle.current) return;
+		focusTitle.current = false;
+		titleRef.current?.focus();
+	}, [step]);
+
 	const pickSubject = (id: number) => {
+		focusTitle.current = true;
 		setCourseId(null);
 		setChapterId(null);
 		setStep("courses");
@@ -90,6 +101,7 @@ const CoursePicker: React.FC<CoursePickerProps> = ({ currentLessonId }) => {
 	};
 
 	const goTo = (target: Step) => {
+		if (target !== step) focusTitle.current = true;
 		if (target === "subjects" || target === "courses") {
 			setCourseId(null);
 			setChapterId(null);
@@ -148,7 +160,9 @@ const CoursePicker: React.FC<CoursePickerProps> = ({ currentLessonId }) => {
 			<section className="cd-hero cls-picker-hero">
 				<img src={miloFoxImage} alt="" className="cd-hero-mascot" />
 				<div className="cd-hero-text">
-					<h3 className="cd-hero-title">{meta.title}</h3>
+					<h3 className="cd-hero-title" ref={titleRef} tabIndex={-1} data-route-focus="">
+						{meta.title}
+					</h3>
 					<p className="cd-hero-sub">{meta.sub}</p>
 				</div>
 				{step === "subjects" && (
@@ -230,6 +244,7 @@ const CoursePicker: React.FC<CoursePickerProps> = ({ currentLessonId }) => {
 								type="button"
 								className="cd-card"
 								onClick={() => {
+									focusTitle.current = true;
 									setCourseId(c.id);
 									setStep("chapters");
 								}}
@@ -263,6 +278,7 @@ const CoursePicker: React.FC<CoursePickerProps> = ({ currentLessonId }) => {
 								type="button"
 								className="cd-card cd-card-chapter"
 								onClick={() => {
+									focusTitle.current = true;
 									setChapterId(ch.id);
 									setStep("lessons");
 								}}

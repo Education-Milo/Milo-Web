@@ -176,14 +176,17 @@
 	transform: scale(1.06);
 }
 .cs-level-chip.active {
-	background: linear-gradient(
-		180deg,
-		var(--cs-accent-light) 0%,
-		var(--cs-accent) 100%
-	);
+	/* Braise : texte blanc à 5,2:1 (WCAG 1.4.3) */
+	background: var(--cs-accent-dark);
 	color: #fff;
 	box-shadow: 0 6px 18px var(--cs-accent-glow);
 	transform: scale(1.08);
+}
+/* Classe choisie : une coche en plus de la couleur (WCAG 1.4.1) */
+.cs-level-chip.active::before {
+	content: "✓";
+	content: "✓" / "";
+	margin-right: 4px;
 }
 
 /* ============================================================

@@ -826,6 +826,19 @@ const MiloScene: React.FC = () => {
 	);
 
 	const uiIn = scene.sceneReady && entered;
+
+	// Arrivée en classe : quand l'interface apparaît (après l'entrée de Milo),
+	// le focus va sur le titre de la leçon (WCAG 2.4.3). On ne le reprend pas
+	// si l'élève est déjà dans un champ ou une fenêtre.
+	const lessonTitleRef = useRef<HTMLHeadingElement>(null);
+	const arrivalFocusDone = useRef(false);
+	useEffect(() => {
+		if (!uiIn || arrivalFocusDone.current) return;
+		arrivalFocusDone.current = true;
+		const active = document.activeElement;
+		if (active instanceof HTMLElement && active.closest("input, textarea, [role='dialog'], [aria-modal='true']")) return;
+		lessonTitleRef.current?.focus({ preventScroll: true });
+	}, [uiIn]);
 	const enter = (delay: number) =>
 		reduceMotion
 			? { initial: { opacity: 0 }, animate: { opacity: uiIn ? 1 : 0 }, transition: { duration: 0.3 } }
@@ -911,7 +924,9 @@ const MiloScene: React.FC = () => {
 						</span>
 						<div className="cls-top-titles">
 							<span className="cls-top-sub">{lessonSubtitle}</span>
-							<h1 className="cls-top-title">{lessonTitle}</h1>
+							<h1 className="cls-top-title" ref={lessonTitleRef} tabIndex={-1} data-route-focus="">
+								{lessonTitle}
+							</h1>
 						</div>
 					</div>
 

@@ -1319,6 +1319,15 @@
 
 .cls-paper-input::placeholder { color: #B79C88; }
 
+/* Champ « Ma question » : contour visible au clavier (WCAG 2.4.7).
+   La règle globale retire le contour des zones de saisie ; sur la feuille,
+   sans bordure, on ne voyait plus où était le focus. */
+.cls-paper-input:focus-visible {
+	outline: 3px solid var(--milo-braise);
+	outline-offset: 4px;
+	border-radius: 6px;
+}
+
 .cls-paper-foot {
 	display: flex;
 	align-items: center;

@@ -218,10 +218,17 @@
 }
 .co-level:hover:not(.is-on) { background: #fff; color: var(--milo-encre); }
 .co-level.is-on {
-	background: var(--co-feu);
+	/* Braise plutôt que le dégradé feu : texte blanc à 5,2:1 (WCAG 1.4.3) */
+	background: var(--milo-braise);
 	color: #fff;
-	box-shadow: 0 4px 0 var(--milo-braise);
+	box-shadow: 0 4px 0 #8A2808;
 	transform: translateY(-2px);
+}
+/* Classe choisie : une coche en plus de la couleur (WCAG 1.4.1) */
+.co-level.is-on::before {
+	content: "✓";
+	content: "✓" / "";
+	margin-right: 4px;
 }
 
 /* ================= SECTIONS ================= */
