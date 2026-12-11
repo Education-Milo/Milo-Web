@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowLeft, ArrowRight, Check, ChevronRight, Home, Layers, Lock, Sparkles } from "lucide-react";
@@ -68,11 +68,23 @@ const CourseDetailScreen: React.FC = () => {
 	const art = getSubjectArt(subject?.title);
 	const subjectTitle = subjectDisplayTitle(subject?.title);
 
+	/// Changement d'étape : la carte cliquée disparaît et le focus retombait
+	/// en haut de la page. On le place sur le titre de la nouvelle étape
+	/// (WCAG 2.4.3), dès qu'il est affiché (après l'animation de sortie).
+	const focusTitleOnMount = useRef(false);
+	const stepTitleRef = useCallback((el: HTMLHeadingElement | null) => {
+		if (!el || !focusTitleOnMount.current) return;
+		focusTitleOnMount.current = false;
+		el.focus();
+	}, []);
+
 	const selectCourse = (id: number) => {
+		focusTitleOnMount.current = true;
 		setSelectedCourseId(id);
 		setStep("chapters");
 	};
 	const selectChapter = (id: number) => {
+		focusTitleOnMount.current = true;
 		setSelectedChapterId(id);
 		setStep("lessons");
 	};
@@ -81,6 +93,7 @@ const CourseDetailScreen: React.FC = () => {
 		setSelectedLesson(lesson);
 	};
 	const goToStep = (target: WizardStep) => {
+		if (target !== step) focusTitleOnMount.current = true;
 		if (target === "courses") {
 			setSelectedCourseId(null);
 			setSelectedChapterId(null);
@@ -189,7 +202,7 @@ const CourseDetailScreen: React.FC = () => {
 										exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
 										transition={{ duration: 0.22 }}
 									>
-										<h1 className="co-hero__title">
+										<h1 className="co-hero__title" ref={stepTitleRef} tabIndex={-1} data-route-focus="">
 											{titleStart} <span className="co-hl">{titleHl}</span>
 										</h1>
 										<p className="co-hero__lead">{lead}</p>
