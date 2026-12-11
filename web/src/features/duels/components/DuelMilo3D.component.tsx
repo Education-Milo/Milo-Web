@@ -26,6 +26,7 @@ import {
 	type MiloQcmState,
 } from "@features/exercices/data/miloQcm.animations";
 import { useMiloGaze } from "@features/landing/hooks/useMiloGaze";
+import { EmoteFx } from "@features/my-milo/components/EmoteFx.component";
 
 /// Avance (s) avec laquelle la boucle d'un clip `hold` est relancée
 const HOLD_WRAP_MARGIN = 0.25;
@@ -108,6 +109,7 @@ export function MiloModel({
 	const { invalidate, gl, camera, scene: root } = useThree();
 
 	const currentRef = useRef<THREE.AnimationAction | null>(null);
+	const getCurrentAction = useCallback(() => currentRef.current, []);
 	/// Action "one-shot" en cours (réaction ou danse)
 	const oneShotRef = useRef<THREE.AnimationAction | null>(null);
 	const lastDanceSeqRef = useRef<number>(0);
@@ -325,6 +327,8 @@ export function MiloModel({
 	return (
 		<group ref={group} position={[0, -focusY, 0]} rotation={[0, baseRotationY, 0]}>
 			<primitive object={scene} />
+			{/* Objets et effets des émotes (le cadeau d'OpenGift…) */}
+			<EmoteFx scene={scene} getAction={getCurrentAction} />
 		</group>
 	);
 }

@@ -616,6 +616,32 @@ h1.mm-title {
 }
 .mm-slot:hover:not(:disabled) .mm-slot__plus { transform: rotate(90deg) scale(1.1); }
 
+/* Emplacement fermé par un costume (le cadeau ferme « Cravates & nœuds ») :
+   rien à y mettre, la case ne se soulève pas, un cadenas remplace le « + » */
+.mm-slot.is-blocked {
+	background: var(--mm-creme);
+	border: 2px dashed var(--mm-sable-2);
+	box-shadow: none;
+	cursor: help;
+}
+.mm-slot.is-blocked:hover:not(:disabled),
+.mm-slot.is-blocked:focus-visible { translate: none; box-shadow: none; }
+.mm-slot.is-blocked:active:not(:disabled) { translate: 0 2px; box-shadow: none; }
+.mm-slot.is-blocked .mm-slot__visual { background: rgba(255, 255, 255, 0.7); }
+.mm-slot.is-blocked .mm-slot__name { color: var(--text-2); font-weight: 500; }
+.mm-slot__lock {
+	position: absolute;
+	right: -6px;
+	bottom: -6px;
+	width: 24px;
+	height: 24px;
+	padding: 4px;
+	border-radius: 50%;
+	background: var(--mm-sable-2);
+	color: #fff;
+	box-shadow: 0 3px 0 #d4a87c;
+}
+
 .mm-slot__text { display: grid; min-width: 0; line-height: 1.2; }
 .mm-slot__type { font-size: 0.875rem; font-weight: 600; color: var(--milo-braise); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mm-slot__name {
@@ -1347,7 +1373,7 @@ h1.mm-title {
 		text-align: center;
 	}
 	.mm-slot__visual { width: 52px; height: 52px; border-radius: 16px; }
-	.mm-slot__plus { width: 22px; height: 22px; right: -7px; bottom: -5px; }
+	.mm-slot__plus, .mm-slot__lock { width: 22px; height: 22px; right: -7px; bottom: -5px; }
 	.mm-slot__text { justify-items: center; width: 100%; line-height: 1.15; }
 	.mm-slot__type { max-width: 100%; font-size: 0.875rem; }
 	/* Le nom peut tenir sur deux lignes : « Casque Gamer », « Nœud Papillon » */

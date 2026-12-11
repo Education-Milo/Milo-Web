@@ -5,6 +5,7 @@ import type { DuelDance } from "@features/duels/components/DuelMilo3D.component"
 import { useEquipped } from "@features/cosmetics/store/cosmetics.queries";
 import { useEquippedMeshNames } from "@features/cosmetics/hooks/useEquippedMeshNames";
 import type { Cosmetic, CosmeticType } from "@features/cosmetics/store/cosmetics.model";
+import { outfitWith, wearableOutfit } from "@features/cosmetics/utils/outfitRules";
 import Emoji3D from "@features/landing/ui/Emoji3D.component";
 import CosmeticVisual from "@features/milo-shop/components/CosmeticVisual.component";
 
@@ -49,21 +50,23 @@ const ShopTryOn: React.FC<{ item: Cosmetic }> = ({ item }) => {
 	const isDance = item.type === "dance";
 	const gesture = HEAD_ITEMS.includes(item.type) ? GESTURES.head : GESTURES.body;
 
-	/// Tenue actuelle, et la même avec l'objet à la place de celui de son emplacement
+	/// Tenue actuelle, et la même avec l'objet à la place de celui de son
+	/// emplacement (et sans ce qui ne va pas avec lui : essayer une cravate
+	/// retire le costume cadeau, cf. outfitRules)
 	const current = useMemo(
 		() =>
-			Object.values(equipped?.skins ?? {})
-				.map((skin) => skin?.mesh_name)
+			wearableOutfit(Object.values(equipped?.skins ?? {}))
+				.map((skin) => skin.mesh_name)
 				.filter((name): name is string => Boolean(name)),
 		[equipped],
 	);
-	const withItem = useMemo(() => {
-		const others = Object.entries(equipped?.skins ?? {})
-			.filter(([type]) => type !== item.type)
-			.map(([, skin]) => skin?.mesh_name)
-			.filter((name): name is string => Boolean(name));
-		return item.mesh_name ? [...others, item.mesh_name] : others;
-	}, [equipped, item]);
+	const withItem = useMemo(
+		() =>
+			outfitWith(Object.values(equipped?.skins ?? {}), item)
+				.map((skin) => skin.mesh_name)
+				.filter((name): name is string => Boolean(name)),
+		[equipped, item],
+	);
 
 	const [mode, setMode] = useState<"with" | "without">("with");
 	const [wearing, setWearing] = useState(false);

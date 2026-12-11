@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { useCosmetics, useEquipped } from "@features/cosmetics/store/cosmetics.queries";
 import { registerAccessoryMeshNames } from "@features/my-milo/utils/miloModel";
+import { wearableOutfit } from "@features/cosmetics/utils/outfitRules";
 
 /**
  * Maillages à afficher sur le Milo du joueur connecté, d'après
@@ -27,10 +28,11 @@ export const useEquippedMeshNames = () => {
 		registerAccessoryMeshNames(accessoryMeshNames);
 	}, [accessoryMeshNames]);
 
+	/// (sans ce qu'un costume empêche de porter avec lui, cf. outfitRules)
 	const equippedMeshNames = useMemo(
 		() =>
-			Object.values(equipped?.skins ?? {})
-				.map((item) => item?.mesh_name)
+			wearableOutfit(Object.values(equipped?.skins ?? {}))
+				.map((item) => item.mesh_name)
 				.filter((name): name is string => Boolean(name))
 				.sort(),
 		[equipped],

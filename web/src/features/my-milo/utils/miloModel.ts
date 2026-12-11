@@ -109,6 +109,7 @@ export const KNOWN_ANIMATION_CLIPS = [
 	"HatLook",
 	"Hello",
 	"Idle",
+	"OpenGift",
 	"Thinking",
 ];
 

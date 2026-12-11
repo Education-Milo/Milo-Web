@@ -14,6 +14,7 @@ import {
 	prepareMiloScene,
 	updateAngelCircleGlow,
 } from "@features/my-milo/utils/miloModel";
+import { EmoteFx } from "@features/my-milo/components/EmoteFx.component";
 
 /// Aperçu d'une danse : Milo l'exécute en boucle dans la vignette survolée.
 /// Monté uniquement pendant le survol, et par la page une case à la fois :
@@ -46,6 +47,9 @@ function DancingMilo({
 	const { invalidate } = useThree();
 
 	const { equippedMeshNames } = useEquippedMeshNames();
+	/// Danse en cours, lue par les effets d'émote
+	const actionRef = useRef<THREE.AnimationAction | null>(null);
+	const getAction = useCallback(() => actionRef.current, []);
 
 	useMemo(() => {
 		if (scene) prepareMiloScene(scene);
@@ -83,6 +87,7 @@ function DancingMilo({
 		action.setLoop(THREE.LoopRepeat, Infinity);
 		action.clampWhenFinished = false;
 		action.play();
+		actionRef.current = action;
 		/// Applique la première frame avant le premier rendu, sinon Milo
 		/// apparaît une frame en T-pose
 		mixer.update(0);
@@ -90,6 +95,7 @@ function DancingMilo({
 
 		return () => {
 			action.stop();
+			actionRef.current = null;
 		};
 	}, [actions, mixer, clip, onReady]);
 
@@ -98,6 +104,8 @@ function DancingMilo({
 	return (
 		<group ref={group} position={[0, -FOCUS_Y, 0]} rotation={[0, ROTATION_Y, 0]}>
 			<primitive object={scene} />
+			{/* Objets et effets des émotes (le cadeau d'OpenGift…) */}
+			<EmoteFx scene={scene} getAction={getAction} />
 		</group>
 	);
 }

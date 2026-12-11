@@ -5,7 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import Canvas from "@shared/components/SafeCanvas.component";
 import * as THREE from "three";
 import { Environment, useAnimations } from "@react-three/drei";
-import { Plus, ShoppingBag, Undo2 } from "lucide-react";
+import { Lock, Plus, ShoppingBag, Undo2 } from "lucide-react";
 import "@features/milo-shop/styles/MiloShop.css";
 import "@features/my-milo/styles/MyMilo.css";
 import { useNavigate } from "react-router-dom";
@@ -26,6 +26,7 @@ import {
 	useUnequipCosmetics,
 } from "@features/cosmetics/store/cosmetics.queries";
 import { useEquippedMeshNames } from "@features/cosmetics/hooks/useEquippedMeshNames";
+import { blockedSlots, slotsFreedBy } from "@features/cosmetics/utils/outfitRules";
 import { OutfitFx3D, type OutfitFx } from "@features/my-milo/components/OutfitFx.component";
 import { useMiloInstance } from "@features/my-milo/hooks/useMiloInstance";
 import {
@@ -385,6 +386,15 @@ const MyMiloPage: React.FC = () => {
 		return map;
 	}, [items]);
 
+	/// Emplacements fermés par un costume porté (le cadeau ferme « Cravates
+	/// & nœuds »), avec le costume qui les ferme
+	const blocked = useMemo(() => blockedSlots(equippedByType.values()), [equippedByType]);
+	const notifyBlocked = useCallback(
+		(type: CosmeticType, costume: Cosmetic) =>
+			showToast(`« ${TYPE_LABELS[type]} » est fermé tant que Milo porte ${costume.name}.`, "info"),
+		[],
+	);
+
 	const outfitSlots = useMemo(
 		() =>
 			OUTFIT_SLOTS.filter(
@@ -409,15 +419,31 @@ const MyMiloPage: React.FC = () => {
 	const notifyError = useCallback((error: unknown) => showToast(getCosmeticErrorMessage(error), "error"), []);
 
 	// ── Tenue ────────────────────────────────────────────────────────────────
-	const equipOutfit = (item: Cosmetic) => {
+	const equipOutfit = async (item: Cosmetic) => {
 		if (isBusy) return;
+		const costume = blocked.get(item.type);
+		if (costume) {
+			notifyBlocked(item.type, costume);
+			return;
+		}
 		const clip = EQUIP_REACTIONS[item.type];
 		if (clip) setReaction((prev) => ({ clip, nonce: (prev?.nonce ?? 0) + 1 }));
 		if (!calm) playFx("equip", item.type);
-		equipMutation.mutate(
-			{ cosmeticId: item.id, equipped: true },
-			{ onSuccess: () => setPicker(null), onError: notifyError },
-		);
+		/// Un costume retire en arrivant ce qu'il empêche de porter
+		const freed = slotsFreedBy(item, equippedByType.keys()).map((type) => equippedByType.get(type));
+		try {
+			await equipMutation.mutateAsync({ cosmeticId: item.id, equipped: true });
+			setPicker(null);
+			for (const other of freed) {
+				if (other) await unequipMutation.mutateAsync(other.type);
+			}
+			const names = freed.flatMap((other) => (other ? [other.name] : []));
+			if (names.length > 0) {
+				showToast(`Milo a enlevé ${names.join(", ")} : ça ne va pas avec ${item.name}.`, "info");
+			}
+		} catch (error) {
+			notifyError(error);
+		}
 	};
 
 	const unequipType = (type: CosmeticType) => {
@@ -511,7 +537,7 @@ const MyMiloPage: React.FC = () => {
 				items: items.filter((item) => item.type === picker.type),
 				currentId: current?.id ?? null,
 				emptyText: `Tu ne possèdes encore aucun objet de type « ${TYPE_LABELS[picker.type]} ».`,
-				onPick: equipOutfit,
+				onPick: (item: Cosmetic) => void equipOutfit(item),
 				onUnequip: () => unequipType(picker.type),
 			};
 		}
@@ -754,7 +780,10 @@ const MyMiloPage: React.FC = () => {
 								{locker && (
 										<ul className="mm-slots">
 											{outfitSlots.map((type, index) => {
-												const item = equippedByType.get(type);
+												/// Fermé par un costume : rien n'y est porté, même si le
+												/// serveur y garde un objet (Milo ne l'affiche pas)
+												const costume = blocked.get(type);
+												const item = costume ? undefined : equippedByType.get(type);
 												const side = SLOT_SIDES[type] ?? "right";
 												return (
 													<li
@@ -764,10 +793,18 @@ const MyMiloPage: React.FC = () => {
 													>
 														<motion.button
 															type="button"
-															className={`mm-slot ${item ? `is-filled ms-r-${raritySlug(item.rarity)}` : "is-empty"}`}
-															onClick={() => setPicker({ kind: "outfit", type })}
+															className={`mm-slot ${item ? `is-filled ms-r-${raritySlug(item.rarity)}` : costume ? "is-blocked" : "is-empty"}`}
+															onClick={() =>
+																costume ? notifyBlocked(type, costume) : setPicker({ kind: "outfit", type })
+															}
 															disabled={isBusy}
-															title={item ? `${TYPE_LABELS[type]} : ${item.name}` : `${TYPE_LABELS[type]} : rien d'équipé`}
+															title={
+																item
+																	? `${TYPE_LABELS[type]} : ${item.name}`
+																	: costume
+																		? `${TYPE_LABELS[type]} : fermé tant que Milo porte ${costume.name}`
+																		: `${TYPE_LABELS[type]} : rien d'équipé`
+															}
 															initial={calm ? false : { opacity: 0, x: side === "left" ? -26 : 26, scale: 0.9 }}
 															animate={{ opacity: 1, x: 0, scale: 1 }}
 															transition={{ type: "spring", stiffness: 220, damping: 20, delay: 0.45 + index * 0.06 }}
@@ -784,14 +821,20 @@ const MyMiloPage: React.FC = () => {
 																) : (
 																	<>
 																		<span className="mm-slot__ghost" aria-hidden="true">{TYPE_ICONS[type]}</span>
-																		<Plus className="mm-slot__plus" size={18} strokeWidth={3} />
+																		{costume ? (
+																			<Lock className="mm-slot__lock" size={18} strokeWidth={2.6} />
+																		) : (
+																			<Plus className="mm-slot__plus" size={18} strokeWidth={3} />
+																		)}
 																	</>
 																)}
 															</motion.span>
 															{item && <span key={`burst-${item.id}`} className="mm-burst" aria-hidden="true" />}
 															<span className="mm-slot__text">
 																<span className="mm-slot__type">{TYPE_LABELS[type]}</span>
-																<span className="mm-slot__name">{item ? item.name : "Ajouter"}</span>
+																<span className="mm-slot__name">
+																	{item ? item.name : costume ? `Pas avec ${costume.name}` : "Ajouter"}
+																</span>
 															</span>
 															{item?.rarity === "legendaire" && (
 																<img src="/landing/emoji/sparkles.webp" alt="" className="mm-slot__legend" draggable={false} />

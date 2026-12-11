@@ -20,6 +20,7 @@ import EmoteWheel from "@features/duels/components/EmoteWheel.component";
 import LeaguePromotion from "@features/duels/components/LeaguePromotion";
 import { rankFor } from "@features/duels/components/lobby/duelRanks";
 import { cosmeticImageSrc } from "@features/cosmetics/store/cosmetics.model";
+import { wearableOutfit } from "@features/cosmetics/utils/outfitRules";
 import type { MiloQcmState } from "@features/exercices/data/miloQcm.animations";
 import "@features/duels/styles/DuelsScreen.css";
 import "@features/duels/styles/DuelGame.css";
@@ -92,8 +93,9 @@ const DuelGame: React.FC = () => {
   const me = players.find((p) => p.idx === myIdx) ?? null;
   const opponent = players.find((p) => p.idx === oppIdx) ?? null;
 
-  const meshNamesOf = (skins: { mesh_name: string | null }[] | undefined) =>
-    (skins ?? []).map((s) => s.mesh_name).filter((m): m is string => Boolean(m)).sort();
+  /// (sans ce qu'un costume empêche de porter avec lui, cf. outfitRules)
+  const meshNamesOf = (skins: { type: string; mesh_name: string | null }[] | undefined) =>
+    wearableOutfit(skins ?? []).map((s) => s.mesh_name).filter((m): m is string => Boolean(m)).sort();
   const myMeshNames = useMemo(() => meshNamesOf(me?.skins), [me]);
   const oppMeshNames = useMemo(() => meshNamesOf(opponent?.skins), [opponent]);
 

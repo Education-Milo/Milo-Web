@@ -5,8 +5,9 @@ poitrine (l'un plus long que l'autre), rayés de blanc au bout et frangés.
 Le tour du cou suit le cou de Milo (rayons lancés vers lui, à la hauteur de
 l'écharpe), juste sous le menton ; les pans suivent la poitrine. Le tricot :
 des mailles en « V » dessinées dans une petite texture répétée (comme le pull
-tricoté). L'écharpe reprend les poids du squelette du torse (le sommet de Milo
-le plus proche) : elle suit le corps quand il bouge.
+tricoté). L'écharpe reprend les poids du squelette du torse (les sommets de
+Milo les plus proches), limités au buste et à la tête : elle suit le corps
+quand il bouge, mais pas les épaules ni les bras.
 
 Les pans sont posés sur la fourrure. Un haut (t-shirt, pull, manteau : les
 objets marqués `cache_torse`) est plus épais : la clé de forme `sur_haut`
@@ -35,6 +36,8 @@ TAIL_TOP = P.get("tail_top", 4.02)
 STITCH = P.get("stitch", 0.07)           # taille d'une maille
 OVER_KEY = "sur_haut"                     # nom lu par le site (OVER_TOP_MORPH)
 OVER_GAP = P.get("over_gap", 0.025)       # écart entre le pan et le haut
+# os qui font bouger l'écharpe : le buste et la tête, pas les épaules ni les bras
+BONES = set(P.get("bones", ("DEF-spine", "DEF-spine.001", "DEF-spine.002", "DEF-spine.003", "DEF-head")))
 
 
 def srgb(hex_):
@@ -274,7 +277,9 @@ try:
     bm.normal_update()
     alt = [shift.get(v, 0.0) for v in bm.verts]
 
-    # --- poids du squelette : ceux des sommets du torse les plus proches
+    # --- poids du squelette : ceux des sommets du torse les plus proches, mais
+    # seulement pour les os du buste et de la tête (BONES) : liée aux épaules,
+    # l'écharpe s'étirait avec les bras
     torso = bpy.data.objects["Milo_torse"]
     names = {g.index: g.name for g in torso.vertex_groups}
     tv = torso.data.vertices
@@ -282,15 +287,40 @@ try:
     for v in tv:
         tree.insert(torso.matrix_world @ v.co, v.index)
     tree.balance()
-    weights = []
-    for v in bm.verts:
-        acc, total = {}, 0.0
-        for _, idx, d in tree.find_n(v.co, 8):
-            k = 1.0 / (d + 0.03) ** 2
-            total += k
-            for g in tv[idx].groups:
-                acc[names[g.group]] = acc.get(names[g.group], 0.0) + g.weight * k
-        weights.append({n: w / total for n, w in acc.items() if w / total > 0.01})
+
+    def bone_weights(co):
+        for n in (16, 64, 256):
+            acc = {}
+            for _, idx, d in tree.find_n(co, n):
+                k = 1.0 / (d + 0.03) ** 2
+                for g in tv[idx].groups:
+                    if names[g.group] in BONES:
+                        acc[names[g.group]] = acc.get(names[g.group], 0.0) + g.weight * k
+            total = sum(acc.values())
+            if total > 0:
+                return {b: w / total for b, w in acc.items()}
+        return {"DEF-spine.003": 1.0}
+
+    def mix(ws):
+        acc = {}
+        for w in ws:
+            for b, val in w.items():
+                acc[b] = acc.get(b, 0.0) + val / len(ws)
+        return acc
+
+    bm.verts.index_update()
+    weights = [bone_weights(v.co) for v in bm.verts]
+    # le tour du cou bouge d'un bloc par tranche (sinon le boudin se tord) :
+    # chaque tranche prend la moyenne de ses sommets et de ses voisines
+    slices = [mix([weights[v.index] for v in sec]) for sec in ring]
+    for k, sec in enumerate(ring):
+        w = mix([slices[k - 1], slices[k], slices[k], slices[(k + 1) % N]])
+        for v in sec:
+            weights[v.index] = w
+    for i, w in enumerate(weights):
+        kept = {b: val for b, val in w.items() if val > 0.01}
+        total = sum(kept.values())
+        weights[i] = {b: val / total for b, val in kept.items()}
 
     old = bpy.data.objects.get(NAME)
     if old:
