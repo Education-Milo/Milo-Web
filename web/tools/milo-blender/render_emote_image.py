@@ -1,8 +1,9 @@
 """Image de boutique d'une emote (danse) : Milo en entier, sans accessoire,
 figé sur une image de l'animation, un peu de trois-quarts, fond transparent,
-1024×1024.
+1024×1024. `props` : les objets que Milo tient dans cette emote (le cadeau
+d'OpenGift…), rendus avec lui.
 
-PARAMS = {"clip": "Hello", "frame": 40, "out": "/chemin/Hello.png"}
+PARAMS = {"clip": "Hello", "frame": 40, "out": "/chemin/Hello.png", "props": []}
 Caméra et lumières sont temporaires ; réglages de rendu, visibilité des
 objets et action du rig sont remis comme avant."""
 import bpy, math
@@ -13,6 +14,7 @@ CLIP, FRAME, OUT = P["clip"], P["frame"], P["out"]
 YAW = math.radians(P.get("yaw", 18))
 MARGIN = P.get("margin", 1.1)
 BODY = ("Milo", "Milo_torse")
+PROPS = tuple(P.get("props", ()))
 
 sc = bpy.context.scene
 rig = bpy.data.objects["rig"]
@@ -25,6 +27,7 @@ saved = {
     "use_nla": ad.use_nla, "view": sc.view_settings.view_transform, "look": sc.view_settings.look,
 }
 hidden_render = {o.name: o.hide_render for o in bpy.data.objects}
+hidden_view = {n: bpy.data.objects[n].hide_get() for n in PROPS}
 temp = []
 try:
     act = bpy.data.actions[CLIP]
@@ -33,13 +36,15 @@ try:
     ad.action_slot = act.slots[0]
     sc.frame_set(FRAME)
     for o in bpy.data.objects:
-        o.hide_render = o.name not in BODY
+        o.hide_render = o.name not in BODY + PROPS
+    for n in PROPS:
+        bpy.data.objects[n].hide_set(False)
     bpy.context.view_layer.update()
 
     # Boîte de Milo dans cette pose
     dg = bpy.context.evaluated_depsgraph_get()
     pts = []
-    for name in BODY:
+    for name in BODY + PROPS:
         ob = bpy.data.objects[name]
         ev = ob.evaluated_get(dg)
         me = ev.to_mesh()
@@ -97,6 +102,8 @@ finally:
         o = bpy.data.objects.get(name_)
         if o:
             o.hide_render = h
+    for name_, h in hidden_view.items():
+        bpy.data.objects[name_].hide_set(h)
     sc.view_settings.view_transform = saved["view"]
     sc.view_settings.look = saved["look"]
     sc.render.engine = saved["engine"]
