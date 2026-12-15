@@ -2,8 +2,12 @@ import React, { useRef } from "react";
 import Emoji3D from "@features/landing/ui/Emoji3D.component";
 import type { Emoji3DName } from "@features/landing/data/landing.data";
 import { SECTION_IDS } from "@features/landing/data/landing.data";
+import { autoPlayPin } from "@features/landing/lib/autoPlayPin";
 import { SplitText, gsap, prefersReducedMotion, useGSAP } from "@features/landing/lib/gsap";
 import "@features/landing/components/Manifesto/Manifesto.css";
+
+/// Durée de la révélation du texte (s), jouée d'un coup dès le premier scroll
+const MANIFESTO_DURATION = 3.2;
 
 /// Objets 3D qui surgissent des bords pendant la lecture
 const DECOR: { name: Emoji3DName; side: "left" | "right"; className: string }[] = [
@@ -24,7 +28,7 @@ const Key: React.FC<{ word: string; icon: Emoji3DName; after?: string }> = ({ wo
 	</span>
 );
 
-/// Positionnement de la charte : épinglé, les mots s'allument au fil du scroll
+/// Positionnement de la charte : épinglé, les mots s'allument dès le premier scroll
 const Manifesto: React.FC = () => {
 	const root = useRef<HTMLElement>(null);
 
@@ -37,19 +41,9 @@ const Manifesto: React.FC = () => {
 			gsap.set(split.words, { opacity: 0.18 });
 			gsap.set(q(".lp-manifesto__inline"), { scale: 0, rotate: -30 });
 
-			const tl = gsap.timeline({
-				defaults: { ease: "none" },
-				scrollTrigger: {
-					trigger: root.current,
-					start: "top top",
-					end: "+=140%",
-					pin: true,
-					scrub: 0.8,
-					// Les décors partent de positions calculées sur la largeur de l'écran
-					invalidateOnRefresh: true,
-				},
-			});
-			tl.from(
+			// Que des to / fromTo : les valeurs sont recalculées au redimensionnement
+			const tl = gsap.timeline({ defaults: { ease: "none" } });
+			tl.fromTo(
 				decos,
 				{
 					x: (i) => (DECOR[i].side === "left" ? -1 : 1) * window.innerWidth * 0.45,
@@ -57,15 +51,13 @@ const Manifesto: React.FC = () => {
 					rotate: (i) => (i % 2 ? 120 : -120),
 					scale: 0.2,
 					opacity: 0,
-					duration: 0.5,
-					stagger: 0.06,
-					ease: "power3.out",
 				},
+				{ x: 0, y: 0, rotate: 0, scale: 1, opacity: 1, duration: 0.5, stagger: 0.06, ease: "power3.out" },
 				0,
 			)
 				.to(split.words, { opacity: 1, stagger: 0.05, duration: 0.2 }, 0.1)
-				.from(split.words, { y: 24, stagger: 0.05, duration: 0.2 }, 0.1)
-				.from(q(".lp-manifesto__sign"), { y: 40, opacity: 0, duration: 0.2 }, 0.1 + split.words.length * 0.05);
+				.fromTo(split.words, { y: 24 }, { y: 0, stagger: 0.05, duration: 0.2 }, 0.1)
+				.fromTo(q(".lp-manifesto__sign"), { y: 40, opacity: 0 }, { y: 0, opacity: 1, duration: 0.2 }, 0.1 + split.words.length * 0.05);
 
 			// Chaque icône apparaît juste après le mot qui la précède
 			q(".lp-manifesto__inline").forEach((img) => {
@@ -77,9 +69,20 @@ const Manifesto: React.FC = () => {
 			});
 			tl.to(decos, { y: (i) => (i % 2 ? -60 : 60), rotate: (i) => (i % 2 ? 20 : -20), duration: 0.4 }, ">-0.2");
 
+			// Le texte s'allume d'un coup dès le premier scroll, sans scroller pendant
+			const stopReveal = autoPlayPin(tl, {
+				trigger: root.current,
+				start: "top top",
+				end: "+=140%",
+				duration: MANIFESTO_DURATION,
+				invalidateOnRefresh: true,
+			});
+
 			decos.forEach((el, i) =>
 				gsap.to(el, { yPercent: i % 2 ? 12 : -12, duration: 2.4 + i * 0.3, repeat: -1, yoyo: true, ease: "sine.inOut" }),
 			);
+
+			return stopReveal;
 		},
 		{ scope: root },
 	);

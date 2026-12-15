@@ -25,7 +25,7 @@ landing/
 	ui/                    # petites briques réutilisables (Emoji3D, FaqItem)
 	data/landing.data.ts   # tout le contenu éditorial (textes, prix, FAQ, sujets de contact)
 	hooks/useSmoothScroll  # Lenis synchronisé avec GSAP ScrollTrigger
-	lib/                   # GSAP (plugins), scroll fluide, état partagé du hero
+	lib/                   # GSAP (plugins), scroll fluide, sections jouées au premier scroll, état partagé du hero
 	styles/                # tokens et briques communes (landing.css), mise en page
 ```
 
@@ -52,6 +52,10 @@ landing/
   une nouvelle page secondaire n'a qu'à fournir son en-tête et son contenu.
 - Les sections épinglées (Hero, Manifesto, Missions) doivent rester dans cet
   ordre dans la page : leurs ScrollTrigger sont créés dans l'ordre du DOM.
+- Le décollage du Hero et le Manifeste ne sont pas liés à la molette : le
+  premier scroll dans la section joue toute l'animation (scroll bloqué le temps
+  qu'elle se joue), et la remonter la rejoue à l'envers (`lib/autoPlayPin.ts`).
+  Un défilement par lien (navbar, ancre) les traverse sans blocage.
 - Les épinglages ne s'activent qu'au-dessus de 961 × 700 px
   (`MEDIA_DESKTOP_PIN`) ; en dessous, les sections défilent normalement.
 - `prefers-reduced-motion` est respecté : pas de Lenis ni d'animation au scroll.

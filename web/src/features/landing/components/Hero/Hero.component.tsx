@@ -5,11 +5,15 @@ import HeroScene3D from "@features/landing/components/Hero/HeroScene3D.component
 import Emoji3D from "@features/landing/ui/Emoji3D.component";
 import { HERO_BUBBLE_LINES, SECTION_IDS } from "@features/landing/data/landing.data";
 import { MEDIA_DESKTOP_PIN, MEDIA_NO_PIN, SplitText, gsap, prefersReducedMotion, useGSAP } from "@features/landing/lib/gsap";
+import { autoPlayPin } from "@features/landing/lib/autoPlayPin";
 import { heroState } from "@features/landing/lib/heroState";
 import { scrollToSection } from "@features/landing/lib/smoothScroll";
 import "@features/landing/components/Hero/Hero.css";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/// Durée du décollage (s), joué d'un coup dès le premier scroll
+const HERO_LAUNCH_DURATION = 2.8;
 
 /// Nuages de fumée laissés au sol par la fusée : décalage horizontal (px)
 const SMOKE_PUFFS = [-150, -80, 0, 80, 150];
@@ -74,10 +78,10 @@ const Hero: React.FC = () => {
 			if (reducedMotion || !contextSafe) return;
 			const q = gsap.utils.selector(root);
 
-			/* Règle anti-saccades : l'intro (jouée au temps) et la sortie (pilotée
-			   par le scroll) ne se disputent jamais une propriété sans valeurs de
-			   départ explicites (fromTo). Revenir en haut retrouve donc toujours
-			   l'état de repos, même si l'on a scrollé pendant l'intro. */
+			/* Règle anti-saccades : l'intro et la sortie (lancée par le scroll) ne se
+			   disputent jamais une propriété sans valeurs de départ explicites (fromTo).
+			   Revenir en haut retrouve donc toujours l'état de repos, même si l'on a
+			   scrollé pendant l'intro. */
 			let intro: gsap.core.Timeline | null = null;
 			let scrolled = false;
 			const finishIntro = () => {
@@ -132,19 +136,9 @@ const Hero: React.FC = () => {
 				// Assez haut pour que la fusée et sa traînée sortent de l'écran
 				const flyAway = () => -(window.innerHeight + stage.offsetHeight * 2.2);
 
-				gsap.timeline({
-					defaults: { ease: "none" },
-					scrollTrigger: {
-						trigger: root.current,
-						start: "top top",
-						end: "+=200%",
-						pin: true,
-						scrub: 1,
-						invalidateOnRefresh: true,
-						onUpdate: (self) => self.progress > 0 && finishIntro(),
-					},
-				})
-					// La 3D suit la timeline (et donc son lissage), pas le scroll brut
+				const launch = gsap
+					.timeline({ defaults: { ease: "none" } })
+					// La 3D suit la timeline, pas le scroll brut
 					.fromTo(heroState, { progress: 0 }, { progress: 1, duration: 0.45 }, 0)
 					.to(q(".lp-hero__copy"), { xPercent: -40, opacity: 0, ease: "power2.in", duration: 0.3 }, 0)
 					.fromTo(q(".lp-hero__bubble"), { scale: 1, opacity: 1, rotate: 0 }, { scale: 0, opacity: 0, rotate: -25, duration: 0.2, ease: "power2.in" }, 0)
@@ -172,7 +166,18 @@ const Hero: React.FC = () => {
 					.fromTo(q(".lp-hero__portal"), { opacity: 0, scale: 0.4, rotate: -6 }, { opacity: 1, scale: 1, rotate: 0, duration: 0.22, ease: "back.out(2)" }, 0.62)
 					.to(q(".lp-hero__portal"), { opacity: 0, yPercent: -40, scale: 1.1, duration: 0.14, ease: "power2.in" }, 0.9);
 
+				// Le décollage se joue en entier dès le premier coup de molette
+				const stopLaunch = autoPlayPin(launch, {
+					trigger: root.current,
+					start: "top top",
+					end: "+=200%",
+					duration: HERO_LAUNCH_DURATION,
+					invalidateOnRefresh: true,
+					onPlay: finishIntro,
+				});
+
 				return () => {
+					stopLaunch();
 					heroState.progress = 0;
 					heroState.launch = 0;
 				};

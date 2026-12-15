@@ -5,6 +5,14 @@ import type Lenis from "lenis";
 /// sans dépendre d'un contexte React.
 let lenis: Lenis | null = null;
 
+/// Vrai pendant un défilement lancé par le code (ancre, navbar, carrousel) :
+/// les sections jouées automatiquement se contentent alors de suivre le scroll.
+let programmatic = false;
+let programmaticTimer = 0;
+
+export const getLenis = () => lenis;
+export const isProgrammaticScroll = () => programmatic;
+
 /// Décalage sous la navbar fixe (vague)
 export const SCROLL_OFFSET = -90;
 
@@ -31,6 +39,14 @@ export function scrollToSection(id: string, offset = SCROLL_OFFSET) {
 
 /// Défile jusqu'à une position absolue (utilisé par le carrousel épinglé)
 export function scrollToY(y: number, duration = 1.2) {
-	if (lenis) lenis.scrollTo(y, { duration });
+	const done = () => {
+		programmatic = false;
+		window.clearTimeout(programmaticTimer);
+	};
+	programmatic = true;
+	window.clearTimeout(programmaticTimer);
+	// Filet de sécurité : un scroll de l'utilisateur interrompt Lenis sans onComplete
+	programmaticTimer = window.setTimeout(done, duration * 1000 + 300);
+	if (lenis) lenis.scrollTo(y, { duration, onComplete: done });
 	else window.scrollTo({ top: y, behavior: "smooth" });
 }
