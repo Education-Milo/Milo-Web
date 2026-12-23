@@ -27,6 +27,21 @@ const EYE_MAX_PITCH = 0.17;
 const HEAD_SPEED = 4.5;
 const EYE_SPEED = 16;
 
+/// Une main près du visage (il réfléchit, se gratte la joue, chausse ses
+/// lunettes…) : la tête reste à son animation, sinon elle passerait à travers.
+/// Les yeux, eux, continuent de suivre.
+const HAND_BONES = ["DEF-handL", "DEF-handR"];
+/// Points surveillés le long de la main : poignet, milieu, bout des doigts
+/// (unités du modèle)
+const HAND_POINTS = [0, 0.35, 0.7];
+/// Visage, dans le repère de l'os de la tête : rayon des joues, et dessous de la
+/// mâchoire, qui remonte en s'éloignant du cou
+const FACE = { radius: 2.3, jawBase: -0.25, jawRise: 0.3 };
+/// Main à moins de `near` du visage, la tête ne suit plus ; au-delà de `far`,
+/// elle suit librement. Elle lâche vite et reprend doucement (1/s) : sans cela
+/// elle tremblerait quand il salue.
+const HAND = { near: 0.1, far: 1, catch: 14, release: 2.5 };
+
 /// Branches du squelette qui tournent avec la tête, toutes enfants de l'os du
 /// cou (ORG-spine.003) : la tête déformée et ses paupières/sourcils, les
 /// accessoires portés sur la tête, les oreilles.
@@ -81,7 +96,8 @@ export function useMiloGaze(scene: THREE.Object3D, enabled: MiloGazeEnabled) {
 		if (!head || !neck) return null;
 		const branches = neck.children.filter((child) => HEAD_BRANCHES.includes(child.name)).map(saveFor);
 		const eyes = head.children.filter((child) => child.name.startsWith(EYE_PREFIX)).map(saveFor);
-		return { neck, head, branches, eyes, all: [...branches, ...eyes] };
+		const hands = HAND_BONES.flatMap((name) => scene.getObjectByName(name) ?? []);
+		return { neck, head, hands, branches, eyes, all: [...branches, ...eyes] };
 	}, [scene]);
 
 	/// Curseur : coordonnées écran et position dans la toile (NDC). La toile
@@ -129,7 +145,8 @@ export function useMiloGaze(scene: THREE.Object3D, enabled: MiloGazeEnabled) {
 		};
 	}, [listening, gl]);
 
-	const gaze = useRef({ headYaw: 0, headPitch: 0, eyeYaw: 0, eyePitch: 0 });
+	/// `free` : part du mouvement laissée à la tête (0 : main sur le visage)
+	const gaze = useRef({ headYaw: 0, headPitch: 0, eyeYaw: 0, eyePitch: 0, free: 1 });
 	const tmp = useMemo(
 		() => ({
 			raycaster: new THREE.Raycaster(),
@@ -139,6 +156,9 @@ export function useMiloGaze(scene: THREE.Object3D, enabled: MiloGazeEnabled) {
 			hit: new THREE.Vector3(),
 			eyeCenter: new THREE.Vector3(),
 			eyePos: new THREE.Vector3(),
+			handPoint: new THREE.Vector3(),
+			headInv: new THREE.Matrix4(),
+			handToHead: new THREE.Matrix4(),
 			euler: new THREE.Euler(0, 0, 0, "YXZ"),
 			sceneQ: new THREE.Quaternion(),
 			sceneQInv: new THREE.Quaternion(),
@@ -213,17 +233,36 @@ export function useMiloGaze(scene: THREE.Object3D, enabled: MiloGazeEnabled) {
 			HEAD_SPEED,
 			dt,
 		);
-		/// Les yeux couvrent ce que la tête n'a pas (encore) pris
-		g.eyeYaw = damp(g.eyeYaw, clamp(yaw - g.headYaw, -EYE_MAX_YAW, EYE_MAX_YAW), EYE_SPEED, dt);
-		g.eyePitch = damp(g.eyePitch, clamp(pitch - g.headPitch, -EYE_MAX_PITCH, EYE_MAX_PITCH), EYE_SPEED, dt);
 
-		if (Math.abs(g.headYaw) + Math.abs(g.headPitch) + Math.abs(g.eyeYaw) + Math.abs(g.eyePitch) < 1e-4) return;
+		/// Distance des mains au visage, dans la pose de l'animation
+		let gap = Infinity;
+		tmp.headInv.copy(rig.head.matrixWorld).invert();
+		for (const hand of rig.hands) {
+			hand.updateWorldMatrix(true, false);
+			tmp.handToHead.multiplyMatrices(tmp.headInv, hand.matrixWorld);
+			for (const along of HAND_POINTS) {
+				const p = tmp.handPoint.set(0, along, 0).applyMatrix4(tmp.handToHead);
+				const fromNeck = Math.hypot(p.x, p.z);
+				const below = Math.max(0, FACE.jawBase + FACE.jawRise * fromNeck - p.y);
+				gap = Math.min(gap, Math.hypot(below, Math.max(0, fromNeck - FACE.radius)));
+			}
+		}
+		const free = THREE.MathUtils.smoothstep(gap, HAND.near, HAND.far);
+		g.free = damp(g.free, free, free < g.free ? HAND.catch : HAND.release, dt);
+		const headYaw = g.headYaw * g.free;
+		const headPitch = g.headPitch * g.free;
+
+		/// Les yeux couvrent ce que la tête n'a pas (encore) pris
+		g.eyeYaw = damp(g.eyeYaw, clamp(yaw - headYaw, -EYE_MAX_YAW, EYE_MAX_YAW), EYE_SPEED, dt);
+		g.eyePitch = damp(g.eyePitch, clamp(pitch - headPitch, -EYE_MAX_PITCH, EYE_MAX_PITCH), EYE_SPEED, dt);
+
+		if (Math.abs(headYaw) + Math.abs(headPitch) + Math.abs(g.eyeYaw) + Math.abs(g.eyePitch) < 1e-4) return;
 
 		scene.getWorldQuaternion(tmp.sceneQ);
 		tmp.sceneQInv.copy(tmp.sceneQ).invert();
 
 		/// Tête : rotation rigide des trois branches autour de la base de la tête
-		tmp.rotChar.setFromEuler(tmp.euler.set(-g.headPitch, g.headYaw, 0));
+		tmp.rotChar.setFromEuler(tmp.euler.set(-headPitch, headYaw, 0));
 		tmp.rotWorld.copy(tmp.sceneQ).multiply(tmp.rotChar).multiply(tmp.sceneQInv);
 		rig.neck.getWorldQuaternion(tmp.neckQ);
 		tmp.parentQInv.copy(tmp.neckQ).invert();

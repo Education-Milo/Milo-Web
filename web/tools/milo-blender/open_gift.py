@@ -16,10 +16,16 @@ Images (24 i/s) :
          le sapin à la salle en se balançant
   84-92  le cadeau et son sapin rapetissent et disparaissent
   86-100 les mains reviennent ; image 100 = image 0 de l'attente (Idle)
+Il part de la pose de repos (Idle, image 0) : à relancer si elle change.
 """
-import bpy, math, re
+import bpy, math, re, sys
 from mathutils import Vector, Quaternion, Matrix, Euler
 from bpy_extras import anim_utils
+sys.dont_write_bytecode = True
+DOSSIER = "/home/luca-giglio/Bureau/Milo-Web/web/tools/milo-blender"
+if DOSSIER not in sys.path:
+    sys.path.insert(0, DOSSIER)
+import milo_anim as A           # queue, coudes, courbes : comme les autres animations
 
 P = globals().get("PARAMS", {})
 NAME = "OpenGift"
@@ -29,7 +35,7 @@ GIFT, LID, TREE = "cadeau_racine", "cadeau_couvercle", "cadeau_sapin"
 UP = Vector((0, 0, 1))
 REACH = 0.96
 HALF_X = 0.6                    # demi-largeur de la boîte (open_gift_setup.py)
-GRIP_Z = 0.5                    # hauteur des mains sur les côtés de la boîte
+GRIP_Z = 0.36                   # hauteur des mains sur les côtés de la boîte (sous le bord du couvercle)
 LID_Z = 0.78                    # centre du couvercle (il tournoie autour)
 
 rig = bpy.data.objects["rig"]
@@ -135,13 +141,14 @@ FINGERS = {
     "f_index.01": 0.5, "f_index.02": 0.6, "f_index.03": 0.4,
     "f_middle.01": 0.55, "f_middle.02": 0.65, "f_middle.03": 0.45,
     "f_ring.01": 0.6, "f_ring.02": 0.7, "f_ring.03": 0.45,
-    "thumb.02": 0.25, "thumb.03": 0.3,
 }
+# Pouce (main gauche, vecteurs rotation en degrés) : posé au bord du couvercle
+THUMB = ((-18, 0, 10), (6, 0, 0), (6, 0, 0))
 
 # ── Trajet du cadeau (repère de root : centre du fond de la boîte) ───────────
-P_HOLD = Vector((0, -1.82, 2.5))      # devant le ventre (sans le toucher)
-P_CURIOUS = Vector((0.04, -1.84, 2.6))
-P_SHOW = Vector((0, -1.9, 2.58))      # montré à la salle
+P_HOLD = Vector((0, -1.92, 2.54))     # devant le ventre (sans le toucher)
+P_CURIOUS = Vector((0.04, -1.94, 2.64))
+P_SHOW = Vector((0, -2.02, 2.62))     # montré à la salle
 
 
 def squash_at(f):
@@ -152,7 +159,7 @@ def squash_at(f):
 
 def lean_at(f):
     """Buste penché vers le cadeau (curieux, > 0), reculé (surpris), fier"""
-    return (0.06 * window(f, 12, 18, 26, 34) - 0.16 * window(f, 34, 37, 40, 48)
+    return (0.06 * window(f, 12, 18, 26, 34) - 0.13 * window(f, 34, 37, 40, 48)
             - 0.06 * window(f, 46, 52, 74, 86))
 
 
@@ -208,8 +215,9 @@ def lid_rel(f):
         return Matrix.Translation((0, 0, jitter))
     u = (f - POP) / 12
     if u >= 1:
-        return Matrix.Translation((1.3, -0.7, 0.8)) @ Matrix.Diagonal((0.001, 0.001, 0.001, 1))
-    pos = Vector((1.3 * u, -0.7 * u, 2.2 * u - 1.4 * u * u))
+        return Matrix.Translation((1.9, -1.15, 1.1)) @ Matrix.Diagonal((0.001, 0.001, 0.001, 1))
+    # (vers sa gauche et vers nous : il passe devant son épaule, sans la toucher)
+    pos = Vector((1.9 * u ** 1.35, -1.15 * u ** 1.35, 2.3 * u - 1.2 * u * u))
     spin = Quaternion(Vector((0.6, -0.3, 1.0)).normalized(), 5.0 * u)
     s = max(0.001, 1 - smooth((u - 0.5) / 0.5))
     # il pivote autour de son centre (et non du fond de la boîte)
@@ -237,6 +245,18 @@ def hold_at(f):
     return smooth(f / 8) * (1 - smooth((f - 86) / 12))
 
 
+def wag_at(f):
+    """Queue (radians) : un balancement curieux, puis elle frétille de joie"""
+    return (0.16 * wave(f, 10, 22) * window(f, 9, 16, 26, 34)
+            + 0.45 * wave(f, 38, 9) * window(f, 36, 42, 74, 88))
+
+
+# oreilles (degrés, + : en avant), en écart au repos : curieuses, plaquées par la
+# surprise, puis dressées de joie
+EARS = [(0, 0), (8, 3), (14, 9), (27, 9), (32, 2), (35, -18), (39, 6), (46, 0), (50, -9), (55, 8), (60, -5), (66, 6), (78, 5), (90, 0), (100, 0)]
+TOES = [(0, 0), (46, 0), (50, 20), (55, 10), (58, 0), (100, 0)]
+
+
 def frame_pose(f):
     out = {}
     out.update(loc_values("root", UP * (0.32 * bump(f, 46, 58))))
@@ -247,11 +267,29 @@ def frame_pose(f):
     nod = 0.07 * window(f, 10, 16, 26, 33) - 0.12 * window(f, 34, 36, 40, 48)
     tilt = (0.2 * window(f, 12, 17, 25, 32) + 0.1 * wave(f, 48, 16, math.pi / 2) * window(f, 46, 52, 72, 82))
     out.update(rot_values("head", base_quat("head") @ Quaternion((1, 0, 0), nod) @ Quaternion((0, 0, 1), tilt)))
-    # queue : elle frétille de joie
-    wag = 0.38 * wave(f, 38, 10) * window(f, 36, 42, 74, 86)
-    out.update(rot_values("Tail_master", base_quat("Tail_master") @ Quaternion(UP, wag)))
-    # doigts : il tient la boîte
-    grip = hold_at(f)
+    # queue : chaque tronçon suit le précédent, elle ondule
+    for j, (bone, k) in enumerate(A.QUEUE):
+        out.update(rot_values(bone, base_quat(bone) @ Quaternion(UP, k * wag_at(f - 2 * j))))
+    lift = 0.10 * window(f, 10, 16, 26, 33) + 0.36 * window(f, 33, 36, 40, 48) + 0.24 * window(f, 44, 50, 74, 88)
+    out.update(rot_values("Tail_master", base_quat("Tail_master") @ Quaternion((1, 0, 0), lift)))
+    # oreilles, pointes des pieds pendant le bond
+    for side, tip in (("L", 7 * window(f, 13, 17, 25, 31)), ("R", 0)):
+        out.update(rot_values(f"Ear.{side}", base_quat(f"Ear.{side}") @ Quaternion((1, 0, 0), math.radians(A.courbe(f, EARS) + tip))))
+        out.update(rot_values(f"foot_ik.{side}", base_quat(f"foot_ik.{side}") @ Quaternion((1, 0, 0), math.radians(A.courbe(f, TOES)))))
+    # épaules avancées : ses bras sont courts, la boîte reste loin du ventre ; elles sautent au pop
+    lead, shrug = math.radians(14) * hold_at(f), math.radians(9) * window(f, 33, 35, 39, 46)
+    for side, sg in (("L", 1), ("R", -1)):
+        dp = dp_of(f"shoulder.{side}", "rotation_euler")
+        out[(dp, 0)] = base.get((dp, 0), 0.0) + shrug
+        out[(dp, 2)] = base.get((dp, 2), 0.0) - sg * lead
+    # doigts : ils se posent sur les côtés de la boîte, et ne bougent plus
+    grip = smooth((f - 2) / 7) * (1 - smooth((f - 87) / 10))
+    for side, sg in (("L", 1), ("R", -1)):
+        for i, v in enumerate(THUMB):
+            name, v = f"thumb.0{i + 1}.{side}", Vector(v)
+            a = v.length
+            q = Quaternion(v / a, math.radians(a)) if a > 1e-6 else Quaternion()
+            out.update(rot_values(name, base_quat(name).slerp(A.miroir(q, sg), grip)))
     for side in ("L", "R"):
         for bone, curl in FINGERS.items():
             name = f"{bone}.{side}"
@@ -285,7 +323,7 @@ def grip_matrix(box_m, side):
     loc, rot, _ = box_m.decompose()
     full = Matrix.Translation(loc) @ rot.to_matrix().to_4x4()
     # (prise vers l'arrière des côtés : ses bras sont courts)
-    g = full @ Vector((side * (HALF_X + 0.02), 0.14, GRIP_Z))
+    g = full @ Vector((side * (HALF_X + 0.045), 0.14, GRIP_Z))
     palm = rot @ Vector((-side, 0, 0))                     # vers la boîte
     fingers = (rot @ Vector((0, -1, -0.35))).normalized()  # vers l'avant, un peu vers le bas
     fingers = (fingers - palm * fingers.dot(palm)).normalized()
@@ -345,11 +383,21 @@ try:
                     report.setdefault("too_far", []).append(f"{s}{f}:{reach:.2f}")
             if reach > REACH:
                 target.translation = shoulder + (target.translation - shoulder).normalized() * ARM[s] * REACH
-            pb.matrix = blend(rest_m, target, hold)
+            m = blend(rest_m, target, hold)
+            # en chemin, elles s'écartent du ventre et des hanches
+            m.translation += Vector((side * 0.34, -0.10, 0)) * math.sin(math.pi * hold)
+            pb.matrix = m
+        bpy.context.view_layer.update()
+        # coudes écartés du corps, levés d'un coup par la surprise
+        up = -0.1 + 0.35 * window(f, 32, 36, 41, 48)
+        for s, side in (("R", -1), ("L", 1)):
+            if hold > 0:
+                rig.pose.bones[f"upper_arm_ik.{s}"].rotation_euler[1] += hold * A.torsion_coude(s, Vector((side * 1.0, 0.1, up)).normalized())
         bpy.context.view_layer.update()
         for s in "LR":
             values.update(loc_values(f"hand_ik.{s}", hands[s].location))
             values.update(rot_values(f"hand_ik.{s}", hands[s].rotation_quaternion.copy()))
+            values.update({(dp_of(f"upper_arm_ik.{s}", "rotation_euler"), k): rig.pose.bones[f"upper_arm_ik.{s}"].rotation_euler[k] for k in range(3)})
         for b, pb in pbs.items():
             values.update(loc_values(b, pb.location))
             values.update(rot_values(b, pb.rotation_quaternion.copy()))

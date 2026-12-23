@@ -6,11 +6,18 @@ Images (24 i/s) :
   12-28  il se ramasse, puis bondit de joie en le soulevant vers la salle
   28-50  atterrissage, puis il le secoue pour fêter ça
   50-60  il le garde fièrement contre lui
-  60-108 pose fière en boucle (sans raccord : 108 == 60)
+  60-108 pose fière en boucle (sans raccord : 108 == 60) ; il jette un œil au
+         trophée, puis revient vers la salle
+Il part de la pose de repos (Idle, image 0) : à relancer si elle change.
 """
-import bpy, math, re
+import bpy, math, re, sys
 from mathutils import Vector, Quaternion, Matrix, Euler
 from bpy_extras import anim_utils
+sys.dont_write_bytecode = True
+DOSSIER = "/home/luca-giglio/Bureau/Milo-Web/web/tools/milo-blender"
+if DOSSIER not in sys.path:
+    sys.path.insert(0, DOSSIER)
+import milo_anim as A           # queue, coudes, courbes : comme les autres animations
 
 P = globals().get("PARAMS", {})
 NAME = "FirstClassment"
@@ -112,10 +119,10 @@ FINGERS = {
 }
 
 # ── Trajet du trophée (repère de root) ───────────────────────────────────────
-P_POP = Vector((0, -1.88, 1.95))      # entre ses mains, devant la poitrine
-P_DIP = Vector((0, -1.86, 1.82))      # il se ramasse
-P_UP = Vector((0, -1.98, 2.48))       # soulevé vers la salle, au sommet du bond
-P_HOLD = Vector((0, -1.9, 2.2))       # gardé contre lui
+P_POP = Vector((0, -2.11, 1.95))      # entre ses mains, devant la poitrine
+P_DIP = Vector((0, -2.14, 1.84))      # il se ramasse
+P_UP = Vector((0, -2.04, 2.48))       # soulevé vers la salle, au sommet du bond
+P_HOLD = Vector((0, -2.02, 2.2))       # gardé contre lui
 
 def lerp(a, b, t):
     return a + (b - a) * t
@@ -141,15 +148,17 @@ def trophy_local(f):
         pos = mid.lerp(P_HOLD, smooth((f - 50) / 10))
     else:
         pos = P_HOLD.copy()
-    # Il suit le buste qui se tasse, et la respiration de la pose fière (boucle)
-    pos = pos + UP * (squash_at(f) + 0.035 * loop_sin(f, 1))
+    # Il suit le buste qui se tasse, et la respiration de la pose fière (boucle).
+    # Quand Milo se ramasse, le pied du trophée s'écarte de son ventre
+    ecart = 0.02 - squash_at(f) * 0.9
+    pos = pos + UP * (squash_at(f) + 0.035 * loop_sin(f, 1)) + Vector((0, -ecart, 0))
     # Penché vers la salle, secoué de joie, balancé doucement en boucle
     shake = 0.0
     if 34 <= f <= 50:
         shake = math.sin(2 * math.pi * 2 * (f - 34) / 16) * bump(f, 33, 51)
     yaw = 0.16 * shake
     roll = 0.14 * shake + 0.05 * loop_sin(f, 1, math.pi / 2)
-    tilt = -0.12
+    tilt = -0.12 - ecart * 0.68
     rot = Euler((tilt, roll, yaw), "XYZ").to_matrix().to_4x4()
     # Apparition : de presque rien à un peu plus grand, puis sa taille
     if f < 3:
@@ -165,6 +174,19 @@ def trophy_local(f):
 
 HANDLE_Z = 1.45
 HANDLE_X = 0.97
+
+def wag_at(f):
+    """Queue (radians) : elle frétille pendant la fête, puis se balance, fière"""
+    return (0.42 * math.sin(2 * math.pi * (f - 16) / 9) * window(f, 13, 21, 40, 52)
+            + 0.23 * math.sin(2 * math.pi * 2 * (f - LOOP_A) / (LOOP_B - LOOP_A)) * smooth((f - 40) / 12))
+
+def glance_at(f):
+    """Dans la boucle, il baisse un instant les yeux vers son trophée"""
+    return window(f, 66, 72, 80, 87)
+
+EARS = [(0, 0), (4, 8), (12, 6), (17, -13), (24, 9), (30, -10), (36, 6), (50, 5), (60, 3), (108, 3)]
+BROWS = [(0, 0), (5, 0.07), (12, 0.05), (18, -0.01), (24, 0.08), (48, 0.06), (60, 0.035), (108, 0.035)]
+TOES = [(0, 0), (18, 0), (22, 20), (27, 10), (30, 0), (108, 0)]
 
 def grip_matrix(trophy_m, side):
     """Poignet qui tient l'anse du côté `side` (-1 : sa droite, +1 : sa gauche)"""
@@ -196,22 +218,34 @@ def frame_pose(f):
         sway = 0.12 * math.sin(2 * math.pi * 2 * (f - 34) / 16) * bump(f, 33, 51)
     sway += 0.03 * loop_sin(f, 1, math.pi / 2)
     out.update(rot_values("chest", base_quat("chest") @ Quaternion((1, 0, 0), -proud) @ Quaternion(UP, sway)))
-    # Queue : elle frétille pendant la fête, balaie doucement en boucle
-    wag = 0.0
-    if 16 <= f <= 56:
-        wag = 0.35 * math.sin(2 * math.pi * (f - 16) / 10) * bump(f, 15, 57)
-    wag += 0.18 * loop_sin(f, 2)
-    out.update(rot_values("Tail_master", base_quat("Tail_master") @ Quaternion(UP, wag)))
-    # Doigts : il tient les anses
-    grip = smooth((f - 1) / 7)
+    # Queue : chaque tronçon suit le précédent, elle ondule
+    for j, (bone, k) in enumerate(A.QUEUE):
+        out.update(rot_values(bone, base_quat(bone) @ Quaternion(UP, k * wag_at(f - 2 * j))))
+    out.update(rot_values("Tail_master", base_quat("Tail_master") @ Quaternion((1, 0, 0), 0.2 * window(f, 16, 24, 200, 201))))
+    # Épaules avancées : ses bras sont courts, le trophée reste loin du ventre
+    lead = math.radians(13) * smooth(f / 8)
+    for side, sg in (("L", 1), ("R", -1)):
+        z = base.get((dp_of(f"shoulder.{side}", "rotation_euler"), 2), 0.0)
+        out[(dp_of(f"shoulder.{side}", "rotation_euler"), 2)] = z - sg * lead
+    # Oreilles, sourcils, regard : surpris, puis ravi
+    twitch = bump(f, 92, 97)
+    for side, flick in (("L", 0), ("R", 10)):
+        out.update(rot_values(f"Ear.{side}", base_quat(f"Ear.{side}") @ Quaternion((1, 0, 0), math.radians(A.courbe(f, EARS) - flick * twitch))))
+        out.update(loc_values(f"sourcil.{side}", base_loc(f"sourcil.{side}") + UP * A.courbe(f, BROWS)))
+        out.update(rot_values(f"foot_ik.{side}", base_quat(f"foot_ik.{side}") @ Quaternion((1, 0, 0), math.radians(A.courbe(f, TOES)))))
+    look = -0.30 * window(f, 1, 5, 12, 17) - 0.30 * glance_at(f)
+    out.update(loc_values("yeux", base_loc("yeux") + UP * look))
+    # Doigts : ils se referment sur les anses quand le trophée arrive
+    grip = smooth((f - 3) / 7)
     for side in ("L", "R"):
         for bone, curl in FINGERS.items():
             name = f"{bone}.{side}"
             if name in rig.pose.bones:
                 out.update(rot_values(name, base_quat(name) @ Quaternion((1, 0, 0), curl * grip)))
-    # Yeux plissés de bonheur pendant la fête, un clignement dans la boucle
-    out[('pose.bones["yeux"]["plisser"]', 0)] = 0.55 * window(f, 20, 26, 46, 54)
-    out[('pose.bones["yeux"]["clignement"]', 0)] = bump(f, 84, 89)
+    # Yeux plissés de bonheur pendant la fête, un battement de paupières au
+    # sommet du bond, et un autre quand il relève les yeux dans la boucle
+    out[('pose.bones["yeux"]["plisser"]', 0)] = 0.8 * window(f, 20, 26, 46, 56) + 0.35 * smooth((f - 46) / 10)
+    out[('pose.bones["yeux"]["clignement"]', 0)] = max(bump(f, 13, 19), bump(f, 82, 88))
     return out
 
 def blend(m_a, m_b, t):
@@ -250,7 +284,7 @@ try:
         t_local = trophy_local(f)
         t_arm = R @ t_local
         trophy.matrix = t_arm @ bone_rest
-        # Mains : de l'attente vers les anses
+        # Mains : de l'attente vers les anses, en s'écartant du ventre au passage
         hold = smooth((f - 0) / 8)
         for s, side in (("R", -1), ("L", 1)):
             pb = hands[s]
@@ -264,12 +298,19 @@ try:
                     report.setdefault("reach", {})[f"{s}{f}"] = round(reach, 2)
             if reach > REACH:
                 target.translation = shoulder + (target.translation - shoulder).normalized() * ARM[s] * REACH
-            pb.matrix = blend(rest_m, target, hold)
+            m = blend(rest_m, target, hold)
+            m.translation += Vector((side * 0.30, -0.10, 0)) * math.sin(math.pi * hold)
+            pb.matrix = m
+        bpy.context.view_layer.update()
+        # Coudes écartés, un peu relevés : il le porte haut
+        for s, side in (("R", -1), ("L", 1)):
+            if hold > 0:
+                rig.pose.bones[f"upper_arm_ik.{s}"].rotation_euler[1] += hold * A.torsion_coude(s, Vector((side * 1.0, 0.15, -0.45)).normalized())
         bpy.context.view_layer.update()
         # Tête : il regarde le trophée qui apparaît, puis la salle, fier
         rest_head = head.matrix.copy()
         cup = t_arm @ Vector((0, 0, 1.4))
-        look_cup = 0.55 * (1 - smooth((f - 14) / 8))
+        look_cup = 0.5 * smooth(f / 10) * (1 - smooth((f - 14) / 8)) + 0.16 * glance_at(f)
         head_m = blend(rest_head, look_matrix(rest_head.translation, cup - rest_head.translation), look_cup)
         tilt = 0.12 * window(f, 20, 26, 44, 54) + 0.07 * loop_sin(f, 1, math.pi / 2)
         r = (Matrix.Rotation(tilt, 4, R.to_3x3() @ Vector((0, -1, 0))).to_3x3() @ head_m.to_3x3()).to_4x4()
@@ -279,6 +320,7 @@ try:
         for s in "LR":
             values.update(loc_values(f"hand_ik.{s}", hands[s].location))
             values.update(rot_values(f"hand_ik.{s}", hands[s].rotation_quaternion.copy()))
+            values.update({(dp_of(f"upper_arm_ik.{s}", "rotation_euler"), k): rig.pose.bones[f"upper_arm_ik.{s}"].rotation_euler[k] for k in range(3)})
         values.update(rot_values("head", head.rotation_quaternion.copy()))
         values.update(loc_values(TROPHY_BONE, trophy.location))
         values.update(rot_values(TROPHY_BONE, trophy.rotation_quaternion.copy()))
@@ -289,6 +331,7 @@ finally:
     ad.action, ad.use_nla = saved[0], saved[2]
     if saved[0]:
         ad.action_slot = saved[1]
+    scene.frame_set(saved[3])
 
 # ── Action et piste NLA ──────────────────────────────────────────────────────
 old = bpy.data.actions.get(NAME)

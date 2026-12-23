@@ -23,14 +23,16 @@ export interface ChalkState {
 const HAND_BONE = "DEF-handL";
 const CHALK_NAME = "__craie";
 /// Craie (unités du modèle de Milo, avant son échelle, repère de l'os de la
-/// main : Y vers le bout des doigts). Tenue dans le poing, elle en dépasse par
-/// le bas, vers l'ardoise : vu de la salle (Milo est de dos), on voit le bâton
-/// blanc sous sa main et la poussière qui tombe de son bout.
+/// main : Y vers le bout des doigts). Il la tient comme un crayon, entre le
+/// pouce, l'index et le majeur : un bout touche l'ardoise, l'autre dépasse de
+/// sa main, vers la salle (Milo est de dos). L'animation ferme ses doigts sur
+/// elle : mêmes nombres que CRAIE_POS et CRAIE_ROT dans
+/// tools/milo-blender/animations.py.
 const CHALK = {
 	length: 0.55,
 	radius: 0.075,
-	position: new THREE.Vector3(0.05, 0.42, 0.1),
-	rotation: new THREE.Euler(0.9, 0, -0.4),
+	position: new THREE.Vector3(-0.258, 0.487, 0.4),
+	rotation: new THREE.Euler(0.9045, 0, 0.4682),
 };
 /// La poussière naît un peu devant l'ardoise (vers la salle, monde) : au ras de
 /// la surface, elle serait cachée dedans
