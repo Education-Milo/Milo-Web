@@ -9,6 +9,7 @@ import { gsap, prefersReducedMotion, useGSAP } from "@features/landing/lib/gsap"
 import DuelMilo3D, { type DuelDance } from "@features/duels/components/DuelMilo3D.component";
 import { LINKS_GREETING, MILO_LINKS, type LinkIcon, type MiloLink } from "@features/links/data/links.data";
 import { trackEvent } from "@shared/lib/analytics";
+import { versioned } from "@shared/utils/assetVersion";
 import "@features/links/styles/Links.css";
 
 const ICONS: Record<LinkIcon, React.ReactNode> = {
@@ -81,7 +82,7 @@ const LinksPage: React.FC = () => {
 					C'est parti
 					<ArrowRight size={18} aria-hidden="true" />
 				</span>
-				<img className="lk-feature__milo" src="/landing/milo/milo-adopt.webp" alt="" draggable={false} decoding="async" />
+				<img className="lk-feature__milo" src={versioned("/landing/milo/milo-adopt.webp")} alt="" draggable={false} decoding="async" />
 			</>
 		) : (
 			<>
@@ -122,7 +123,7 @@ const LinksPage: React.FC = () => {
 						onClick={wave}
 						aria-label="Faire coucou à Milo"
 					>
-						<img className="lk-milo__fallback" src="/landing/milo/milo-contact.webp" alt="" draggable={false} />
+						<img className="lk-milo__fallback" src={versioned("/landing/milo/milo-contact.webp")} alt="" draggable={false} />
 						<DuelMilo3D
 							className="lk-milo__3d"
 							equippedMeshNames={[]}

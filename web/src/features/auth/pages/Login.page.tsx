@@ -13,10 +13,11 @@ import "@features/auth/styles/AuthShared.css";
 import "@features/auth/styles/Login.css";
 import miloLogo from "/milo-logo.webp";
 import MainButtonComponent from "@shared/components/MainButton.component";
+import { versioned } from "@shared/utils/assetVersion";
 import TwoFactorStep from "@features/auth/components/TwoFactorStep.component";
 
 /// Milo, à gauche de la carte : il tient la clé de ton espace et te montre le formulaire
-const MILO_LOGIN_IMAGE = "/landing/milo/milo-login.webp";
+const MILO_LOGIN_IMAGE = versioned("/landing/milo/milo-login.webp");
 
 const Login: React.FC = () => {
 	const {

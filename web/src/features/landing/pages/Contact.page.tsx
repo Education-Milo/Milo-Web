@@ -9,6 +9,7 @@ import { gsap, prefersReducedMotion, useGSAP } from "@features/landing/lib/gsap"
 import { revealTitle } from "@features/landing/lib/animations";
 import "@features/landing/styles/Contact.css";
 import { trackEvent } from "@shared/lib/analytics";
+import { versioned } from "@shared/utils/assetVersion";
 
 const WEB3FORMS_ACCESS_KEY = import.meta.env.VITE_WEB3FORMS_ACCESS_KEY as string | undefined;
 
@@ -226,7 +227,7 @@ const ContactPage: React.FC = () => {
 								{CONTACT_EMAIL}
 							</a>
 						</div>
-						<img className="lp-contact-mail__milo" src="/landing/milo/milo-mail.webp" alt="" loading="lazy" />
+						<img className="lp-contact-mail__milo" src={versioned("/landing/milo/milo-mail.webp")} alt="" loading="lazy" />
 					</div>
 				</aside>
 			</div>

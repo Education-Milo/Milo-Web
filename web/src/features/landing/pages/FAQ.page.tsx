@@ -11,6 +11,7 @@ import { gsap, prefersReducedMotion, useGSAP } from "@features/landing/lib/gsap"
 import { revealTitle, revealUp } from "@features/landing/lib/animations";
 import { scrollToSection } from "@features/landing/lib/smoothScroll";
 import "@features/landing/styles/FAQ.css";
+import { versioned } from "@shared/utils/assetVersion";
 
 /// Minuscules sans accents : « securite » trouve « Sécurité »
 const normalize = (text: string) =>
@@ -221,7 +222,7 @@ const FAQPage: React.FC = () => {
 							Nous contacter <ArrowRight size={22} />
 						</Link>
 					</div>
-					<img className="lp-help-cta__milo" src="/landing/milo/milo-support.webp" alt="" loading="lazy" />
+					<img className="lp-help-cta__milo" src={versioned("/landing/milo/milo-support.webp")} alt="" loading="lazy" />
 				</section>
 			</div>
 		</SubPage>

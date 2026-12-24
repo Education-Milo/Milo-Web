@@ -3,6 +3,7 @@ import Emoji3D from "@features/landing/ui/Emoji3D.component";
 import type { Emoji3DName } from "@features/landing/data/landing.data";
 import { gsap, prefersReducedMotion, useGSAP } from "@features/landing/lib/gsap";
 import { revealTitle } from "@features/landing/lib/animations";
+import { versioned } from "@shared/utils/assetVersion";
 
 interface PageHeroProps {
 	/// Grande icône 3D au-dessus du titre
@@ -49,7 +50,7 @@ const PageHero: React.FC<PageHeroProps> = ({ icon, milo, floats, title, lead, ch
 
 			<div className="lp-wrap lp-page-hero__inner">
 				{milo ? (
-					<img className="lp-page-hero__milo" src={milo} alt="" width={720} height={840} draggable={false} decoding="async" />
+					<img className="lp-page-hero__milo" src={versioned(milo)} alt="" width={720} height={840} draggable={false} decoding="async" />
 				) : (
 					<Emoji3D name={icon} className="lp-page-hero__icon" loading="eager" />
 				)}

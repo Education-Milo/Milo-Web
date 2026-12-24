@@ -6,6 +6,7 @@ import type { Emoji3DName } from "@features/landing/data/landing.data";
 import { gsap, prefersReducedMotion, useGSAP } from "@features/landing/lib/gsap";
 import { revealTitle } from "@features/landing/lib/animations";
 import "@features/landing/components/FinalCta/FinalCta.css";
+import { versioned } from "@shared/utils/assetVersion";
 
 const CONFETTI: Emoji3DName[] = ["party_popper", "sparkles", "star", "coin"];
 
@@ -55,7 +56,7 @@ const FinalCta: React.FC = () => {
 						{CONFETTI.map((name, i) => (
 							<Emoji3D key={name} name={name} className={`lp-cta__confetti lp-cta__confetti--${i + 1}`} />
 						))}
-						<img className="lp-cta__milo" src="/landing/milo/milo-adopt.webp" alt="Milo t'ouvre grand les bras" loading="lazy" />
+						<img className="lp-cta__milo" src={versioned("/landing/milo/milo-adopt.webp")} alt="Milo t'ouvre grand les bras" loading="lazy" />
 					</div>
 				</div>
 			</div>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useUserStore } from "@shared/store/user/user.store";
+import { versioned } from "@shared/utils/assetVersion";
 import "@features/interests/styles/InterestsEditor.css";
 
 /// À côté de l'éditeur (écran large) : à quoi servent les centres d'intérêt.
@@ -63,7 +64,7 @@ const InterestsPreview: React.FC = () => {
 				))}
 			</ul>
 
-			<img className="ip-milo" src="/landing/milo/milo-charte.webp" alt="" aria-hidden="true" draggable={false} />
+			<img className="ip-milo" src={versioned("/landing/milo/milo-charte.webp")} alt="" aria-hidden="true" draggable={false} />
 		</aside>
 	);
 };

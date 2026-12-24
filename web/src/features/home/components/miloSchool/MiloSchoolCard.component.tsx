@@ -29,6 +29,7 @@ import {
 import MiloSchoolScene3D from "@features/home/components/miloSchool/MiloSchoolScene3D.component";
 import { homeSeasonLook } from "@features/home/utils/homeTheme";
 import "@features/home/styles/MiloSchool.css";
+import { versioned } from "@shared/utils/assetVersion";
 import { isWebGLAvailable } from "@shared/utils/webgl";
 import { IRIS_CLOSE_MS, afterLiveTime, closeIris, irisClosed, openIris } from "@shared/utils/irisTransition";
 
@@ -415,7 +416,7 @@ const MiloSchoolCard: React.FC<MiloSchoolCardProps> = ({
 				    quand WebGL est indisponible) : crème à pois, soleil feu, Milo */}
 				<div className="ecl-placeholder">
 					<span className="ecl-placeholder-sun" />
-					<img src="/landing/milo/milo-adopt.webp" alt="" className="ecl-placeholder-milo" draggable={false} />
+					<img src={versioned("/landing/milo/milo-adopt.webp")} alt="" className="ecl-placeholder-milo" draggable={false} />
 					{webgl && (
 						<span className="ecl-placeholder-wait">
 							<i />
