@@ -79,6 +79,15 @@ export const COVERS_TORSO_FLAG = "cache_torse";
 /// haut est porté, comme le torse est masqué (cf. updateTorsoVisibility).
 export const OVER_TOP_MORPH = "sur_haut";
 
+/// Propriété personnalisée posée dans Blender sur les pulls à capuche, plus
+/// épais que les autres hauts et au col plus haut (cf. OVER_HOODIE_MORPH).
+export const HOODIE_FLAG = "pull";
+
+/// Clé de forme de ce qui se porte au cou (cravates, nœuds papillon, écharpe) :
+/// elle le fait passer par-dessus la capuche d'un pull, sinon il disparaîtrait
+/// dessous. Activée quand un pull est porté (cf. updateTorsoVisibility).
+export const OVER_HOODIE_MORPH = "sur_pull";
+
 /// Hauts connus, au cas où un .glb serait exporté sans les propriétés
 /// personnalisées (option « Custom Properties » décochée)
 const KNOWN_TORSO_COVERING_MESH_NAMES = new Set(["tshirt"]);
@@ -146,22 +155,31 @@ export function coversTorso(accessory: THREE.Object3D) {
 	);
 }
 
+/// Active ou non une clé de forme, si l'objet la possède
+function setMorph(object: THREE.Object3D, name: string, active: boolean) {
+	const mesh = object as THREE.Mesh;
+	const index = mesh.morphTargetDictionary?.[name];
+	if (index !== undefined && mesh.morphTargetInfluences) {
+		mesh.morphTargetInfluences[index] = active ? 1 : 0;
+	}
+}
+
 /// Masque le torse de Milo si un haut visible le recouvre, l'affiche sinon,
-/// et passe alors par-dessus le haut les accessoires faits pour (écharpe,
-/// cf. OVER_TOP_MORPH). Sans effet sur un ancien .glb qui n'a pas de torse
-/// séparé.
+/// et passe alors par-dessus le haut les accessoires faits pour (cf.
+/// OVER_TOP_MORPH et OVER_HOODIE_MORPH). Sans effet sur un ancien .glb qui n'a
+/// pas de torse séparé.
 export function updateTorsoVisibility(scene: THREE.Object3D) {
 	let covered = false;
+	let hoodie = false;
 	forEachAccessoryRoot(scene, (accessory) => {
-		if (accessory.visible && coversTorso(accessory)) covered = true;
+		if (!accessory.visible) return;
+		if (coversTorso(accessory)) covered = true;
+		if (accessory.userData?.[HOODIE_FLAG] === true) hoodie = true;
 	});
 	scene.traverse((child) => {
 		if (child.name === TORSO_MESH_NAME) child.visible = !covered;
-		const mesh = child as THREE.Mesh;
-		const over = mesh.morphTargetDictionary?.[OVER_TOP_MORPH];
-		if (over !== undefined && mesh.morphTargetInfluences) {
-			mesh.morphTargetInfluences[over] = covered ? 1 : 0;
-		}
+		setMorph(child, OVER_TOP_MORPH, covered);
+		setMorph(child, OVER_HOODIE_MORPH, hoodie);
 	});
 }
 
