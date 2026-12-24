@@ -46,7 +46,7 @@ const SNOW = {
 	garden: { box: { min: [9.2, 0, -3.5], max: [19, 7, 11] } as Box, count: 520, size: 0.09, speed: 0.75 },
 };
 /// Jardin enneigé : posé sur l'herbe de ClassroomDoorway (cf. GARDEN)
-const SNOW_GROUND = { x: [9.08, 19], z: [-4.35, 11.65], y: -0.004, day: "#EEF3FA", night: "#46537F" };
+const SNOW_GROUND = { x: [9.08, 19], z: [-4.95, 25.05], y: -0.004, day: "#EEF3FA", night: "#46537F" };
 
 /// Balancement des suspensions (radians, radians / s)
 const SWAY = { amplitude: 0.07, speed: 1.1 };

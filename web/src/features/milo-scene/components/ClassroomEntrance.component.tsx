@@ -3,21 +3,25 @@ import { useFrame, useLoader, useThree } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import {
-	glowTexture,
 	grassTexture,
 	lightSpillTexture,
 	skyTexture,
 } from "@features/home/components/miloSchool/miloSchool.textures";
 import { CLASSROOM_MODEL } from "@features/milo-scene/utils/classroomAssets";
 import {
+	BRAKE_AT,
+	DASH_AT,
 	ENTRANCE_END,
+	FLOOR_Y,
 	LAND_AT,
-	MILO_SCALE,
+	TADA_AT,
 	TAKEOFF_AT,
+	ease,
 	sampleEntrance,
 	skipEntrance,
 	type Entrance,
 } from "@features/milo-scene/utils/classroomEntrance";
+import { classroomIris } from "@features/milo-scene/utils/classroomIris";
 import { openIris } from "@shared/utils/irisTransition";
 
 /// Mise en scène de l'entrée en classe (voir utils/classroomEntrance) : la
@@ -25,36 +29,68 @@ import { openIris } from "@shared/utils/irisTransition";
 
 /* ============================================================== CAMÉRA */
 
-/// Positions de la caméra au fil de l'entrée : au fond de la classe, face à la
-/// porte ; puis elle avance au-dessus des tables en suivant Milo, jusqu'au
-/// bureau de l'élève (dernière position, calculée selon l'écran)
-const CAMERA_KEYS: { t: number; position: THREE.Vector3 }[] = [
-	{ t: 0, position: new THREE.Vector3(-3.4, 0.8, 12.7) },
-	{ t: 1.1, position: new THREE.Vector3(-3.0, 1.5, 11.9) },
-	{ t: 2.1, position: new THREE.Vector3(-1.9, 1.7, 9.6) },
-	/// (assez haut pour voir Milo par-dessus les tables du premier rang quand il s'élance)
-	{ t: TAKEOFF_AT, position: new THREE.Vector3(-0.9, 1.45, 7.3) },
+/// Positions de la caméra au fil de l'entrée, sur un écran large et sur un
+/// écran étroit (elle s'éloigne davantage : Milo doit tenir en largeur). Elle
+/// attend face à la porte, va à la rencontre de Milo par l'allée entre les deux
+/// rangs, puis recule devant lui jusqu'au bureau de l'élève : ce dernier point
+/// est calculé selon l'écran (cf. `framing`).
+type Point = readonly [number, number, number];
+const CAMERA_KEYS: { t: number; wide: Point; tall: Point }[] = [
+	{ t: 0, wide: [3.3, 1, 8.5], tall: [2.6, 1.1, 8.6] },
+	{ t: DASH_AT, wide: [3.4, 0.8, 7.75], tall: [2.8, 0.9, 7.9] },
+	{ t: DASH_AT + 0.5, wide: [3.5, 0.5, 6.45], tall: [2.9, 0.6, 6.7] },
+	{ t: DASH_AT + 0.95, wide: [2.9, 0.5, 5.85], tall: [2.2, 0.6, 6] },
+	{ t: DASH_AT + 1.4, wide: [2.02, 0.55, 5.95], tall: [1.2, 0.65, 5.95] },
+	{ t: TAKEOFF_AT - 0.1, wide: [1, 0.6, 5.6], tall: [0.2, 0.7, 5.95] },
+	{ t: TAKEOFF_AT + 0.45, wide: [0.1, 0.35, 5.6], tall: [-0.5, 0.5, 7.2] },
+	{ t: TADA_AT, wide: [0.35, 0.1, 5.2], tall: [-0.2, 0.2, 8.4] },
 ];
-/// (un peu après l'atterrissage : on voit Milo en entier quand il touche le sol)
-const CAMERA_ARRIVES = LAND_AT + 0.4;
-/// Ce que regarde la caméra : la porte, puis Milo (un peu devant lui), puis le tableau
-const DOOR_TARGET = new THREE.Vector3(6.95, -0.9, 10.6);
-const MILO_LOOK_HEIGHT = 1.45;
-const MILO_LOOK_LEAD = 0.5;
-/// La caméra suit sa trajectoire avec un peu d'inertie (plus fluide aux virages)
-const CAMERA_DAMPING = 9;
+/// Ce qu'elle regarde : la porte, puis Milo (un peu devant lui), puis le tableau
+const DOOR_TARGET = new THREE.Vector3(7, -0.5, 10.75);
+const LOOK = {
+	/// À mi-corps, et un peu en avant de lui
+	height: 1.55,
+	lead: 0.35,
+	/// Elle monte un peu moins que lui pendant le saut : on voit sa hauteur
+	rise: 0.85,
+	/// De la porte à Milo
+	toMilo: [DASH_AT, DASH_AT + 0.5],
+	/// Puis vers le tableau, en deux fois : il atterrit et prend la pose encore
+	/// bien dans l'image (part du chemin vers le cadrage final), et la caméra
+	/// finit d'aller au bureau pendant qu'il baisse les bras
+	landing: { from: TAKEOFF_AT + 0.45, to: LAND_AT + 0.35, share: { wide: 0.5, tall: 0.12 } },
+	settle: { from: TADA_AT + 0.2, to: ENTRANCE_END },
+} as const;
+/// Intro passée : la caméra file au bureau (vitesse d'amortissement, 1/s)
+const SKIP_DAMPING = 14;
 /// Secousse quand Milo atterrit
 const SHAKE = { amplitude: 0.07, duration: 0.45 };
-/// Arrivée par la porte de l'accueil : le rideau en cercle se rouvre sur Milo,
-/// derrière la porte qui s'ouvre. Il l'encadre en entier : centré à mi-hauteur,
-/// jusqu'au-dessus de sa tête (unités de son modèle : crâne ≈ 7, oreilles ≈ 8),
-/// et jamais minuscule sur un petit écran (part du petit côté de la toile)
-const IRIS = { center: 3.6 * MILO_SCALE, top: 7.3 * MILO_SCALE, margin: 1.1, minShare: 0.07, followFor: 2.2 };
+/// Arrivée par la porte de l'accueil : le rideau en cercle se rouvre sur la tête
+/// de Milo qui passe la porte, et le suit le temps de s'agrandir
+const IRIS_FOLLOW_FOR = 2.2;
 
-const smoothstep = (a: number, b: number, x: number) => {
-	const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1);
-	return t * t * (3 - 2 * t);
-};
+/** Valeur à l'instant `t` d'une suite de points clés, sans à-coup (cubique) */
+function glide(t: number, times: number[], points: THREE.Vector3[], out: THREE.Vector3) {
+	const last = times.length - 1;
+	if (t <= times[0]) return out.copy(points[0]);
+	if (t >= times[last]) return out.copy(points[last]);
+	let i = 0;
+	while (t >= times[i + 1]) i++;
+	const span = times[i + 1] - times[i];
+	const x = (t - times[i]) / span;
+	/// Vitesse en un point clé : celle qui mène du précédent au suivant (nulle aux deux bouts)
+	const slope = (k: number, axis: "x" | "y" | "z") =>
+		k === 0 || k === last ? 0 : (points[k + 1][axis] - points[k - 1][axis]) / (times[k + 1] - times[k - 1]);
+	for (const axis of ["x", "y", "z"] as const) {
+		const a = points[i][axis];
+		const b = points[i + 1][axis];
+		const ma = slope(i, axis) * span;
+		const mb = slope(i + 1, axis) * span;
+		out[axis] =
+			a + ma * x + (3 * (b - a) - 2 * ma - mb) * x * x + (2 * (a - b) + ma + mb) * x * x * x;
+	}
+	return out;
+}
 
 export interface EntranceDirectorProps {
 	entrance: Entrance;
@@ -82,23 +118,17 @@ export const EntranceDirector: React.FC<EntranceDirectorProps> = ({
 	const { camera, size } = useThree();
 	const state = useMemo(
 		() => ({
-			curve: new THREE.CatmullRomCurve3(
-				[...CAMERA_KEYS.map((key) => key.position.clone()), new THREE.Vector3()],
-				false,
-				"centripetal",
-			),
-			endPosition: new THREE.Vector3(),
+			times: [...CAMERA_KEYS.map((key) => key.t), 0],
+			points: [...CAMERA_KEYS.map(() => new THREE.Vector3()), new THREE.Vector3()],
+			tall: new THREE.Vector3(),
 			endLook: new THREE.Vector3(),
 			goal: new THREE.Vector3(),
 			goalLook: new THREE.Vector3(),
 			miloLook: new THREE.Vector3(),
 			position: new THREE.Vector3(),
-			placed: false,
 			skipSeen: skipSignal,
 			landed: false,
 			done: false,
-			probe: new THREE.Vector3(),
-			iris: { x: 0, y: 0, r: 0 },
 			irisAsked: false,
 		}),
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- état créé une fois
@@ -115,34 +145,30 @@ export const EntranceDirector: React.FC<EntranceDirectorProps> = ({
 		const dt = Math.min(Math.max(delta, 0), 0.1);
 		if (running && e.t < ENTRANCE_END) e.t = Math.min(e.t + dt, ENTRANCE_END);
 		sampleEntrance(e);
+		const t = e.instant ? Infinity : e.t;
 
-		/// Cadrage final, et trajectoire qui y mène (sans jamais passer devant :
-		/// sur un écran étroit, le bureau est reculé)
-		framing(size.width, size.height, s.endPosition, s.endLook);
-		const points = s.curve.points;
-		CAMERA_KEYS.forEach((key, i) => {
-			points[i].copy(key.position);
-			if (i > 0) points[i].z = Math.max(points[i].z, s.endPosition.z);
-		});
-		points[points.length - 1].copy(s.endPosition);
-
-		/// Avancement sur la trajectoire : chaque position est atteinte à son heure
-		const times = [...CAMERA_KEYS.map((key) => key.t), CAMERA_ARRIVES];
-		let segment = times.length - 2;
-		while (segment > 0 && e.t < times[segment]) segment--;
-		const local = THREE.MathUtils.clamp((e.t - times[segment]) / (times[segment + 1] - times[segment]), 0, 1);
-		s.curve.getPoint((segment + local) / (times.length - 1), s.goal);
+		/// Cadrage final, et part d'écran étroit : 0 sur un écran large (caméra au
+		/// bureau), 1 quand il faut la reculer au fond de la classe
+		const end = s.points[s.points.length - 1];
+		framing(size.width, size.height, end, s.endLook);
+		const narrow = THREE.MathUtils.smoothstep(end.z, 5.5, 9.5);
+		CAMERA_KEYS.forEach((key, i) => s.points[i].set(...key.wide).lerp(s.tall.set(...key.tall), narrow));
+		s.times[s.times.length - 1] = ENTRANCE_END;
+		glide(t, s.times, s.points, s.goal);
 
 		/// La porte, puis Milo, puis le tableau
-		s.miloLook.set(Math.sin(e.yaw), 0, Math.cos(e.yaw)).multiplyScalar(MILO_LOOK_LEAD).add(e.position);
-		s.miloLook.y += MILO_LOOK_HEIGHT;
-		s.goalLook.lerpVectors(DOOR_TARGET, s.miloLook, smoothstep(0.7, 1.4, e.t));
-		s.goalLook.lerp(s.endLook, smoothstep(TAKEOFF_AT - 0.2, CAMERA_ARRIVES, e.t));
+		s.miloLook.set(Math.sin(e.yaw), 0, Math.cos(e.yaw)).multiplyScalar(LOOK.lead * (1 - ease(t, BRAKE_AT, TAKEOFF_AT)));
+		s.miloLook.add(e.position);
+		s.miloLook.y = FLOOR_Y + LOOK.height + (e.position.y - FLOOR_Y) * LOOK.rise;
+		s.goalLook.lerpVectors(DOOR_TARGET, s.miloLook, ease(t, LOOK.toMilo[0], LOOK.toMilo[1]));
+		const share = THREE.MathUtils.lerp(LOOK.landing.share.wide, LOOK.landing.share.tall, narrow);
+		s.goalLook.lerp(
+			s.endLook,
+			share * ease(t, LOOK.landing.from, LOOK.landing.to) + (1 - share) * ease(t, LOOK.settle.from, LOOK.settle.to),
+		);
 
-		/// Première image, mouvements réduits, intro passée : la caméra s'y place
-		/// (passée, elle file au bureau à grande vitesse)
-		const blend = !s.placed || e.instant ? 1 : 1 - Math.exp(-(e.skipped ? 14 : CAMERA_DAMPING) * dt);
-		s.placed = true;
+		/// Intro passée : elle file au bureau. Sinon elle est là où le minutage la veut.
+		const blend = e.skipped ? 1 - Math.exp(-SKIP_DAMPING * dt) : 1;
 		s.position.lerp(s.goal, blend);
 		e.look.lerp(s.goalLook, blend);
 
@@ -156,24 +182,10 @@ export const EntranceDirector: React.FC<EntranceDirectorProps> = ({
 		}
 		camera.lookAt(e.look);
 
-		/// Le rideau en cercle (s'il est fermé) suit Milo pendant qu'il se rouvre
-		if (running && e.t < IRIS.followFor) {
-			camera.updateMatrixWorld();
-			const toScreen = (height: number) => {
-				s.probe.copy(e.position);
-				s.probe.y += height;
-				s.probe.project(camera);
-				return [((s.probe.x + 1) / 2) * size.width, ((1 - s.probe.y) / 2) * size.height];
-			};
-			const [cx, cy] = toScreen(IRIS.center);
-			const [tx, ty] = toScreen(IRIS.top);
-			s.iris.x = size.left + cx;
-			s.iris.y = size.top + cy;
-			s.iris.r = Math.max(Math.hypot(tx - cx, ty - cy) * IRIS.margin, Math.min(size.width, size.height) * IRIS.minShare);
-			if (!s.irisAsked) {
-				s.irisAsked = true;
-				openIris(() => s.iris);
-			}
+		/// Le rideau en cercle (s'il est fermé) se rouvre sur Milo
+		if (running && !s.irisAsked) {
+			s.irisAsked = true;
+			openIris(() => (e.t < IRIS_FOLLOW_FOR ? (classroomIris.locate?.() ?? null) : null));
 		}
 
 		if (!s.landed && e.t >= LAND_AT) {
@@ -188,96 +200,6 @@ export const EntranceDirector: React.FC<EntranceDirectorProps> = ({
 	return null;
 };
 
-/* ============================================================== POUSSIÈRE DE CRAIE */
-
-/// Quand Milo atterrit, la classe tremble : la poussière de craie accrochée
-/// en haut du tableau s'en détache et retombe en pluie fine devant l'ardoise.
-/// Chaque grain suit une trajectoire calculée à partir du temps écoulé : rien
-/// à simuler, rien à mémoriser.
-const DUST = { count: 90, duration: 1.6, gravity: 1.9, size: 0.13 };
-
-/** Haut du tableau (monde) : d'où tombe la poussière */
-export interface DustLine {
-	left: number;
-	right: number;
-	y: number;
-	z: number;
-}
-
-export const LandingDust: React.FC<{ entrance: Entrance; line: DustLine }> = ({ entrance, line }) => {
-	const [glow] = useState(() => glowTexture());
-	useEffect(() => () => glow.dispose(), [glow]);
-	const grains = useMemo(() => {
-		/// Pseudo-hasard reproductible : la même pluie à chaque entrée
-		let seed = 7;
-		const rand = () => {
-			seed = (seed * 16807) % 2147483647;
-			return (seed - 1) / 2147483646;
-		};
-		return Array.from({ length: DUST.count }, () => ({
-			x: line.left + rand() * (line.right - line.left),
-			y: line.y + rand() * 0.12,
-			/// Un petit sursaut vers le haut, une dérive, et des grains qui se
-			/// détachent un peu après les autres
-			vx: (rand() - 0.5) * 0.35,
-			vy: 0.15 + rand() * 0.55,
-			delay: rand() * 0.35,
-			sway: rand() * Math.PI * 2,
-		}));
-	}, [line]);
-	const geometry = useMemo(() => {
-		const g = new THREE.BufferGeometry();
-		g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(DUST.count * 3), 3));
-		return g;
-	}, []);
-	useEffect(() => () => geometry.dispose(), [geometry]);
-	const points = useRef<THREE.Points>(null);
-	const material = useRef<THREE.PointsMaterial>(null);
-	/// Sa propre horloge, lancée à l'atterrissage : l'entrée s'arrête avant
-	/// que la poussière ne soit retombée
-	const clock = useRef<number | null>(null);
-
-	useFrame((_, delta) => {
-		if (clock.current === null && entrance.t >= LAND_AT && !entrance.instant && !entrance.skipped) {
-			clock.current = entrance.t - LAND_AT;
-		} else if (clock.current !== null) {
-			clock.current += Math.min(Math.max(delta, 0), 0.1);
-		}
-		const since = clock.current ?? -1;
-		const active = since >= 0 && since < DUST.duration;
-		if (points.current) points.current.visible = active;
-		if (!active) return;
-		const position = geometry.attributes.position as THREE.BufferAttribute;
-		grains.forEach((grain, i) => {
-			/// (un grain pas encore détaché attend derrière l'ardoise, invisible)
-			const s = Math.max(0, since - grain.delay);
-			position.setXYZ(
-				i,
-				grain.x + grain.vx * s + Math.sin(s * 5 + grain.sway) * 0.04,
-				grain.y + grain.vy * s - (DUST.gravity * s * s) / 2,
-				s > 0 ? line.z : line.z - 1,
-			);
-		});
-		position.needsUpdate = true;
-		if (material.current) material.current.opacity = 0.85 * (1 - since / DUST.duration) ** 1.2;
-	});
-
-	return (
-		<points ref={points} geometry={geometry} visible={false} frustumCulled={false}>
-			<pointsMaterial
-				ref={material}
-				map={glow}
-				color="#FFFDF2"
-				size={DUST.size}
-				sizeAttenuation
-				transparent
-				depthWrite={false}
-				toneMapped={false}
-			/>
-		</points>
-	);
-};
-
 /* ============================================================== PORTE ET JARDIN */
 
 /// Nom du pivot ajouté à la salle (la scène du .glb est en cache : on le
@@ -288,8 +210,10 @@ const DOOR_LEAF = "Plane";
 const DOOR_HANDLE = "Plane001";
 /// Elle s'ouvre vers le jardin (vers l'extérieur : elle ne gêne pas Milo)
 const DOOR_OPEN_ANGLE = 1.75;
-/// Le jardin derrière la porte (monde) : herbe, ciel, lisière d'arbres
-const GARDEN = { wallX: 7.08, farX: 17, centerZ: 10.6, floorY: -2.5 };
+/// Le jardin derrière la porte (monde) : herbe, ciel, lisière d'arbres. Il va
+/// loin à droite de la porte : la caméra, de biais, y regarde pendant la course.
+const DOOR_CENTER_Z = 10.6;
+const GARDEN = { wallX: 7.08, farX: 17, centerZ: 17, width: 30, floorY: -2.5 };
 const TREES_TEXTURE = "/classroom/exterieur/arbres.webp";
 /// Part haute de l'image gardée (le bas est un fondu transparent)
 const TREES_CROP = 0.7;
@@ -300,7 +224,7 @@ export const ClassroomDoorway: React.FC<{ entrance: Entrance; mix: { value: numb
 	const treesImage = useLoader(THREE.TextureLoader, TREES_TEXTURE);
 	const [textures] = useState(() => {
 		const grass = grassTexture();
-		grass.repeat.set(3, 3);
+		grass.repeat.set(3, 5.6);
 		return { grass, day: skyTexture("day"), night: skyTexture("night"), spill: lightSpillTexture() };
 	});
 	/// La lisière d'arbres de l'accueil, sans le fondu du bas de l'image (vu
@@ -375,19 +299,19 @@ export const ClassroomDoorway: React.FC<{ entrance: Entrance; mix: { value: numb
 		<group>
 			{/* Le jardin : herbe, ciel (jour / nuit) et la lisière d'arbres de l'accueil */}
 			<mesh rotation-x={-Math.PI / 2} position={[GARDEN.wallX + depth / 2, GARDEN.floorY - 0.01, GARDEN.centerZ]}>
-				<planeGeometry args={[depth, 16]} />
+				<planeGeometry args={[depth, GARDEN.width]} />
 				<meshBasicMaterial ref={grass} map={textures.grass} toneMapped={false} />
 			</mesh>
 			<group position={[GARDEN.farX, 3, GARDEN.centerZ]} rotation-y={-Math.PI / 2}>
 				<mesh>
-					<planeGeometry args={[30, 14]} />
+					<planeGeometry args={[GARDEN.width, 14]} />
 					<meshBasicMaterial map={textures.day} toneMapped={false} />
 				</mesh>
 				{/* Ciel de nuit, puis arbres, peints dans cet ordre par-dessus le ciel de
 				    jour, sans écrire de profondeur : sinon le haut transparent de
 				    l'image des arbres masquait le ciel de nuit */}
 				<mesh position={[0, 0, 0.15]} renderOrder={1}>
-					<planeGeometry args={[30, 14]} />
+					<planeGeometry args={[GARDEN.width, 14]} />
 					<meshBasicMaterial
 						ref={nightSky}
 						map={textures.night}
@@ -399,12 +323,12 @@ export const ClassroomDoorway: React.FC<{ entrance: Entrance; mix: { value: numb
 				</mesh>
 				{/* (son pied posé sur l'herbe, à l'horizon) */}
 				<mesh position={[0, GARDEN.floorY - 3 + (5 * TREES_CROP) / 2, 0.3]} renderOrder={2}>
-					<planeGeometry args={[30, 5 * TREES_CROP]} />
+					<planeGeometry args={[GARDEN.width, 5 * TREES_CROP]} />
 					<meshBasicMaterial ref={treeLine} map={trees} transparent depthWrite={false} toneMapped={false} />
 				</mesh>
 			</group>
 			{/* Flaque de lumière sur le parquet, devant la porte ouverte */}
-			<group position={[GARDEN.wallX - 1.75, GARDEN.floorY + 0.012, GARDEN.centerZ]} rotation-y={-Math.PI / 2}>
+			<group position={[GARDEN.wallX - 1.75, GARDEN.floorY + 0.012, DOOR_CENTER_Z]} rotation-y={-Math.PI / 2}>
 				<mesh rotation-x={-Math.PI / 2}>
 					<planeGeometry args={[3.2, 3.5]} />
 					<meshBasicMaterial
@@ -422,7 +346,7 @@ export const ClassroomDoorway: React.FC<{ entrance: Entrance; mix: { value: numb
 			{/* … et sur Milo, quand il passe la porte */}
 			<pointLight
 				ref={light}
-				position={[GARDEN.wallX - 0.6, 0, GARDEN.centerZ]}
+				position={[GARDEN.wallX + 1, 2, DOOR_CENTER_Z + 0.6]}
 				color="#FFE8C0"
 				intensity={0}
 				distance={7}

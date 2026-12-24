@@ -16,24 +16,22 @@ import {
 	WRITING_CLIP,
 	WRITING_TIMES,
 } from "@features/my-milo/utils/miloModel";
-import { CLASSROOM_MODEL } from "@features/milo-scene/utils/classroomAssets";
+import { CLASSROOM_MODEL, ENTRANCE_MODEL } from "@features/milo-scene/utils/classroomAssets";
 import { CHRISTMAS_DECOR, resolveClassroomTheme } from "@features/milo-scene/utils/classroomTheme";
 import ChristmasDecor from "@features/milo-scene/components/ChristmasDecor.component";
 import {
+	BODY_CENTER,
+	ENTRANCE_CLIP,
 	MILO_REST_YAW,
 	MILO_SCALE,
 	MILO_SPOT,
-	NATURAL_WALK_SPEED,
+	cancelEntrance,
 	createEntrance,
-	isEntering,
+	leapTurn,
 	type Entrance,
-	type EntrancePhase,
 } from "@features/milo-scene/utils/classroomEntrance";
-import {
-	ClassroomDoorway,
-	EntranceDirector,
-	LandingDust,
-} from "@features/milo-scene/components/ClassroomEntrance.component";
+import { ClassroomDoorway, EntranceDirector } from "@features/milo-scene/components/ClassroomEntrance.component";
+import EntranceFx from "@features/milo-scene/components/EntranceFx.component";
 import { useMiloGaze } from "@features/landing/hooks/useMiloGaze";
 import ChalkFx, { type ChalkState } from "@features/milo-scene/components/ChalkFx.component";
 import { classroomIris } from "@features/milo-scene/utils/classroomIris";
@@ -129,31 +127,46 @@ interface MiloModelProps {
 	activeAnimation: string;
 	/** Entrée en classe : Milo arrive par la porte et bondit à sa place */
 	entrance: Entrance;
+	/** Ses gestes pendant l'entrée (cf. MiloEntering) */
+	entranceClips?: THREE.AnimationClip[];
 	/** Sa craie touche le tableau : la leçon peut s'écrire */
 	onChalkReady?: () => void;
 }
 
 /// Réactions jouées par l'easter egg (clic sur Milo)
 const EASTER_EGG_CLIPS = ["67", "HatLook", "Hello"];
-/// Pose « ta-da » jouée quand Milo atterrit à sa place
-const ENTRANCE_CLIP = "Arrival";
 const MILO_SPOT_ARRAY = MILO_SPOT.toArray();
 /// Rideau en cercle à la sortie : depuis l'os de la tête (la base du crâne),
 /// le centre de la tête et le haut des oreilles, en unités de son modèle
 const IRIS_HEAD = { center: 1.35 * MILO_SCALE, top: 3.1 * MILO_SCALE, margin: 1.15 };
 const MILO_UNSPOT_ARRAY = MILO_SPOT.clone().negate().toArray();
 const MILO_REST_ROTATION: [number, number, number] = [0, MILO_REST_YAW, 0];
+const X_AXIS = new THREE.Vector3(1, 0, 0);
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
 /// Quand Milo atterrit, la poussière de craie tombe du haut du tableau (juste
 /// sous le cadre, devant l'ardoise)
 const BOARD_DUST = { left: -4.4, right: 3.7, y: 1.95, z: 0.66 };
+const NO_CLIPS: THREE.AnimationClip[] = [];
 
-function MiloModel({ modelPath, activeAnimation, entrance, onChalkReady }: MiloModelProps) {
+function MiloModel({ modelPath, activeAnimation, entrance, entranceClips = NO_CLIPS, onChalkReady }: MiloModelProps) {
 	const group = useRef<THREE.Group>(null);
 	/// Déplace Milo pendant l'entrée ; à sa place, il ne change rien
 	const mover = useRef<THREE.Group>(null);
 	/// Copie dédiée à la salle de classe : la scène du .glb est partagée avec
 	/// les autres écrans, on ne doit pas y laisser la pose posée ici.
-	const { scene, animations } = useMiloInstance(modelPath);
+	const { scene, animations: miloClips } = useMiloInstance(modelPath);
+	const animations = useMemo(() => [...miloClips, ...entranceClips], [miloClips, entranceClips]);
+	/// Le clip de l'entrée, tant qu'il joue. Il suit le temps de l'entrée : même
+	/// sur un ordinateur qui peine, ses gestes restent calés sur son trajet, la
+	/// porte, la caméra et les effets. L'entrée finie, il se termine tout seul.
+	/// (avant `useAnimations` : le mixer pose Milo juste après, dans la même image)
+	const entranceAction = useRef<THREE.AnimationAction | null>(null);
+	useFrame(() => {
+		const action = entranceAction.current;
+		if (!action?.paused || action.time >= action.getClip().duration) return;
+		action.time = entrance.t;
+		if (entrance.phase === "done") action.paused = false;
+	});
 	const { actions, mixer } = useAnimations(animations, group);
 	/// Une fois à sa place, il suit le curseur des yeux (pas pendant l'entrée,
 	/// ni quand il écrit au tableau, dos à l'élève)
@@ -231,8 +244,6 @@ function MiloModel({ modelPath, activeAnimation, entrance, onChalkReady }: MiloM
 	const activeRef = useRef(activeAnimation);
 	activeRef.current = activeAnimation;
 	const reacting = useRef<THREE.AnimationAction | null>(null);
-	/// Pose d'atterrissage de l'entrée, en cours
-	const entranceClip = useRef<THREE.AnimationAction | null>(null);
 
 	/// Joue l'animation demandée. L'écriture au tableau est jouée une fois, sa
 	/// boucle répétée tant qu'il écrit (cf. useFrame plus bas) ; quand on lui
@@ -275,14 +286,27 @@ function MiloModel({ modelPath, activeAnimation, entrance, onChalkReady }: MiloM
 		[actions, loopTo],
 	);
 
+	/// L'entrée en classe : un seul clip, de la porte à sa pose devant le tableau
+	useEffect(() => {
+		if (entrance.phase !== "entering") return;
+		const action = findAction(actions, ENTRANCE_CLIP);
+		if (!action) return;
+		action.reset();
+		action.setLoop(THREE.LoopOnce, 1);
+		action.clampWhenFinished = true;
+		action.paused = true;
+		action.play();
+		currentAction.current = action;
+		reacting.current = action;
+		entranceAction.current = action;
+	}, [actions, entrance]);
+
 	useEffect(() => {
 		if (!actions || !activeAnimation) return;
-		/// Pendant l'entrée, c'est elle qui choisit les clips (marche, bond, pose) :
-		/// Milo reprendra l'animation demandée une fois posé
-		if (entrance.phase === "walking" || entrance.phase === "leaping") return;
-		if (entranceClip.current && reacting.current === entranceClip.current) return;
+		/// Milo fera ce qu'on lui demande à la fin de son entrée (cf. « finished »)
+		if (entranceAction.current) return;
 		playRequested(activeAnimation);
-	}, [actions, activeAnimation, playRequested, entrance]);
+	}, [actions, activeAnimation, playRequested]);
 
 	useEffect(() => {
 		const onFinished = (event: { action: THREE.AnimationAction }) => {
@@ -294,6 +318,7 @@ function MiloModel({ modelPath, activeAnimation, entrance, onChalkReady }: MiloM
 			}
 			if (event.action !== reacting.current) return;
 			reacting.current = null;
+			entranceAction.current = null;
 			playRequested(activeRef.current);
 		};
 		mixer.addEventListener("finished", onFinished);
@@ -326,7 +351,7 @@ function MiloModel({ modelPath, activeAnimation, entrance, onChalkReady }: MiloM
 	});
 
 	const playEasterEgg = useCallback(() => {
-		if (reacting.current || writing.current || isEntering(entrance.phase)) return;
+		if (reacting.current || writing.current) return;
 		const pool = EASTER_EGG_CLIPS.map((name) => findAction(actions, name)).filter(
 			(action): action is THREE.AnimationAction => Boolean(action),
 		);
@@ -340,57 +365,30 @@ function MiloModel({ modelPath, activeAnimation, entrance, onChalkReady }: MiloM
 		if (prev && prev !== action) prev.crossFadeTo(action, 0.3, true);
 		currentAction.current = action;
 		reacting.current = action;
-	}, [actions, entrance]);
+	}, [actions]);
 
-	/// Atterrissage : la pose « ta-da », puis l'animation demandée (cf. « finished »)
-	const playEntranceClip = useCallback(() => {
-		const arrival = findAction(actions, ENTRANCE_CLIP);
-		if (!arrival) {
-			playRequested(activeRef.current);
-			return;
-		}
-		const prev = currentAction.current;
-		arrival.reset();
-		arrival.setLoop(THREE.LoopOnce, 1);
-		arrival.clampWhenFinished = true;
-		arrival.setEffectiveTimeScale(1);
-		arrival.setEffectiveWeight(1);
-		arrival.play();
-		if (prev && prev !== arrival) arrival.crossFadeFrom(prev, 0.18, false);
-		currentAction.current = arrival;
-		reacting.current = arrival;
-		entranceClip.current = arrival;
-	}, [actions, playRequested]);
-
-	/// L'entrée déplace Milo et change ses clips au fil des étapes
-	const entrancePhase = useRef<EntrancePhase | null>(null);
+	/// L'entrée déplace Milo : son trajet, et son salto autour du milieu de son corps
+	const turning = useMemo(
+		() => ({
+			yaw: new THREE.Quaternion(),
+			flip: new THREE.Quaternion(),
+			/// (le modèle est déjà tourné de sa pose de repos)
+			rest: new THREE.Quaternion().setFromAxisAngle(Y_AXIS, -MILO_REST_YAW),
+			center: new THREE.Vector3(),
+		}),
+		[],
+	);
 	useFrame(() => {
 		const m = mover.current;
-		if (m) {
-			m.position.copy(entrance.position);
-			m.rotation.y = entrance.yaw - MILO_REST_YAW;
-			const k = entrance.squash;
-			m.scale.set(1 + k * 0.5, 1 - k, 1 + k * 0.5);
-		}
-		const phase = entrance.phase;
-		const previous = entrancePhase.current;
-		if (phase !== previous) {
-			entrancePhase.current = phase;
-			if (phase === "walking") {
-				const walk = findAction(actions, "Walk");
-				if (walk) {
-					reacting.current = null;
-					loopTo(walk, 0.25);
-				}
-			} else if (phase === "leaping" || (phase === "landed" && previous !== null && previous !== "leaping")) {
-				/// (intro passée : il est aussitôt à sa place, la pose aussi)
-				playEntranceClip();
-			}
-		}
-		/// La cadence des pas suit sa vitesse : il court sans glisser
-		if (phase === "walking" && currentAction.current) {
-			currentAction.current.setEffectiveTimeScale(Math.max(entrance.speed / NATURAL_WALK_SPEED, 0.3));
-		}
+		if (!m) return;
+		turning.yaw.setFromAxisAngle(Y_AXIS, entrance.yaw);
+		turning.flip.setFromAxisAngle(X_AXIS, entrance.flip);
+		m.quaternion.copy(turning.yaw).multiply(turning.flip);
+		m.position.copy(entrance.position).sub(turning.center.set(0, BODY_CENTER, 0).applyQuaternion(m.quaternion));
+		m.position.y += BODY_CENTER;
+		m.quaternion.multiply(turning.rest);
+		const k = entrance.squash;
+		m.scale.set(1 + k * 0.5, 1 - k, 1 + k * 0.5);
 	});
 
 	/// À chaque fin de boucle d'attente, Milo passe à une autre (Idle, Idle2…)
@@ -432,6 +430,31 @@ function MiloModel({ modelPath, activeAnimation, entrance, onChalkReady }: MiloM
 			<ChalkFx scene={scene} state={chalk} />
 		</>
 	);
+}
+
+/// Milo avec les gestes de son entrée en classe, qui ont leur propre fichier
+const MiloEntering: React.FC<MiloModelProps> = (props) => {
+	const { animations } = useGLTF(ENTRANCE_MODEL);
+	return <MiloModel {...props} entranceClips={animations} />;
+};
+
+/// Animation d'entrée absente ou illisible : Milo est déjà à sa place, au lieu
+/// de faire tomber toute la scène 3D
+class EntranceBoundary extends React.Component<
+	{ entrance: Entrance; fallback: React.ReactNode; children: React.ReactNode },
+	{ failed: boolean }
+> {
+	state = { failed: false };
+	static getDerivedStateFromError() {
+		return { failed: true };
+	}
+	componentDidCatch(error: unknown) {
+		console.warn("[classroom] entrée de Milo indisponible, il est déjà à sa place", error);
+		cancelEntrance(this.props.entrance);
+	}
+	render() {
+		return this.state.failed ? this.props.fallback : this.props.children;
+	}
 }
 
 /// Luminosité du bake Blender : 1 = la texture telle que bakée
@@ -864,10 +887,24 @@ const CameraRig: React.FC<{ isEditing: boolean; from: THREE.Vector3 }> = ({ isEd
 /// frames avant de prévenir : la première passe de useFrame précède le rendu.
 const SceneReadySignal: React.FC<{ onReady: () => void }> = ({ onReady }) => {
 	const frames = useRef(0);
-	useFrame(() => {
+	/// La première image dessine aussi ce que la caméra ne voit pas encore (le
+	/// tableau, le sapin…) : tout est envoyé au GPU derrière l'écran de
+	/// chargement, et non au milieu de la course de Milo.
+	const culled = useRef<THREE.Object3D[]>([]);
+	useFrame(({ scene }) => {
 		if (frames.current > 1) return;
 		frames.current += 1;
-		if (frames.current === 2) onReady();
+		if (frames.current === 1) {
+			scene.traverse((object) => {
+				if (!object.frustumCulled) return;
+				object.frustumCulled = false;
+				culled.current.push(object);
+			});
+			return;
+		}
+		for (const object of culled.current) object.frustumCulled = true;
+		culled.current = [];
+		onReady();
 	});
 	return null;
 };
@@ -936,8 +973,12 @@ const ClassroomScene3D: React.FC<ClassroomScene3DProps> = ({
 	const [theme] = useState(() => {
 		const resolved = resolveClassroomTheme();
 		if (resolved === "noel") useGLTF.preload(CHRISTMAS_DECOR.model);
+		/// Milo et l'animation de son entrée, ensemble : sinon l'un attendrait l'autre
+		useGLTF.preload(MILO_MODEL_PATH);
+		useGLTF.preload(ENTRANCE_MODEL);
 		return resolved;
 	});
+	const milo = { modelPath: MILO_MODEL_PATH, activeAnimation, entrance, onChalkReady };
 
 	return (
 		<Canvas shadows dpr={[1, 1.75]} camera={{ position: [0, 2, 12], fov: CAMERA_FOV }} className="cls-canvas">
@@ -964,13 +1005,12 @@ const ClassroomScene3D: React.FC<ClassroomScene3DProps> = ({
 					<NightBake modelPath={CLASSROOM_MODEL} mix={mix} />
 				</NightBakeBoundary>
 				<ClassroomDoorway entrance={entrance} mix={mix} />
-				<MiloModel
-					modelPath={MILO_MODEL_PATH}
-					activeAnimation={activeAnimation}
-					entrance={entrance}
-					onChalkReady={onChalkReady}
-				/>
-				<LandingDust entrance={entrance} line={BOARD_DUST} />
+				<EntranceBoundary entrance={entrance} fallback={<MiloModel {...milo} />}>
+					<MiloEntering {...milo} />
+				</EntranceBoundary>
+				{!reducedMotion && (
+					<EntranceFx entrance={entrance} board={BOARD_DUST} snowy={theme === "noel"} mix={mix} flipAt={leapTurn} />
+				)}
 				<Board visible={boardVisible}>{board}</Board>
 				<DeskItem config={SHEET} isHeld={isEditing} locked={isNotesOpen} onPick={onSheetClick} label="feuille">
 					{sheet}
