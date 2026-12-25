@@ -14,6 +14,7 @@ import "@features/auth/styles/Login.css";
 import miloLogo from "/milo-logo.webp";
 import MainButtonComponent from "@shared/components/MainButton.component";
 import { versioned } from "@shared/utils/assetVersion";
+import { preloadMilo } from "@features/my-milo/utils/preloadMilo";
 import TwoFactorStep from "@features/auth/components/TwoFactorStep.component";
 
 /// Milo, à gauche de la carte : il tient la clé de ton espace et te montre le formulaire
@@ -90,7 +91,8 @@ const Login: React.FC = () => {
 						</p>
 					</div>
 
-					<div className="form">
+					{/* Milo est à l'écran juste après : il se prépare pendant la saisie */}
+					<div className="form" onFocus={preloadMilo}>
 						{!generalError && <AuthSuccessMessage message={successMessage} />}
 						<AuthErrorMessage message={generalError} />
 

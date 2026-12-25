@@ -8,6 +8,8 @@ import {
 	applyMetalReflections,
 	isBodyPart,
 } from "@features/my-milo/utils/miloModel";
+import { quietMoment } from "@shared/utils/quietMoment";
+import { drawablesIn, warmUp } from "@shared/utils/sceneWarmup";
 import { isWebGLAvailable } from "@shared/utils/webgl";
 
 /// Portrait de Milo rendu en image, pour servir de photo de profil.
@@ -159,6 +161,8 @@ function buildRig(): Promise<Rig> {
 					/// Nécessaire pour relire le canvas avec toDataURL
 					preserveDrawingBuffer: true,
 				});
+				/// (three.js relit sinon le journal de chaque shader, ce qui bloque la page)
+				renderer.debug.checkShaderErrors = false;
 				renderer.setSize(RENDER_SIZE, RENDER_SIZE);
 				renderer.setPixelRatio(1);
 				renderer.setClearAlpha(0);
@@ -171,24 +175,42 @@ function buildRig(): Promise<Rig> {
 	});
 }
 
+/// Les portraits se font un par un : toute une liste d'un coup figeait l'écran
+let queue: Promise<unknown> = Promise.resolve();
+
 /// Rend — ou retourne depuis le cache — le portrait de Milo portant `meshNames`.
 /// Renvoie une data-URL PNG, ou null si le modèle n'a pas pu être chargé
 /// (l'appelant retombe alors sur les initiales).
-export async function renderMiloAvatar(
-	meshNames: string[],
-): Promise<string | null> {
+export function renderMiloAvatar(meshNames: string[]): Promise<string | null> {
 	// Sans WebGL, pas de portrait : les initiales restent affichées
-	if (!isWebGLAvailable()) return null;
+	if (!isWebGLAvailable()) return Promise.resolve(null);
+	const cached = cache.get(avatarKey(meshNames));
+	if (cached) return Promise.resolve(cached);
+	const portrait = queue.then(() => drawPortrait(meshNames));
+	queue = portrait;
+	return portrait;
+}
+
+async function drawPortrait(meshNames: string[]): Promise<string | null> {
 	const key = avatarKey(meshNames);
+	/// (la même tenue a pu être rendue pendant l'attente)
 	const cached = cache.get(key);
 	if (cached) return cached;
 
 	try {
+		await quietMoment();
 		if (!rigPromise) rigPromise = buildRig();
 		const rig = await rigPromise;
 
 		/// Même règle que les scènes 3D : un haut porté masque le torse
 		applyEquippedAccessories(rig.model, meshNames);
+		await warmUp({
+			gl: rig.renderer,
+			objects: drawablesIn(rig.model),
+			camera: rig.camera,
+			scene: rig.scene,
+			cancelled: () => false,
+		});
 
 		rig.renderer.render(rig.scene, rig.camera);
 		const url = rig.renderer.domElement.toDataURL("image/png");

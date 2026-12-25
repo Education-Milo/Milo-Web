@@ -1,21 +1,24 @@
 import * as THREE from "three";
-import { versioned } from "@shared/utils/assetVersion";
+import { MILO_MODEL_PATH } from "@features/my-milo/utils/preloadMilo";
 
 /// Modèle 3D de Milo. Contient les clips : 67, Arrival, Disapointed,
 /// EquipGlasses, EquipTop, Explaining, HatLook, Hello, Idle, Idle2, Idle3,
-/// Point, Read, ReadLoop, Success, Thinking, Walk, writingBoard, FirstClassment.
+/// Point, Read, ReadLoop, Success, Thinking, Walk, writingBoard, FirstClassment,
+/// OpenGift, ChooseDoc, ChooseDocLoop.
 /// (Walk : un cycle de marche en boucle ; Point : Milo montre la porte de la
 /// classe du doigt, à sa gauche. Tous deux joués par l'accueil.
 /// Read : Milo fait apparaître un livre bleu au logo de Milo et l'ouvre ;
 /// ReadLoop, qui le suit sans raccord : il lit et tourne les pages, en boucle
-/// — en-tête de la page Cours, cf. BOOK_MESH_NAME.)
+/// — en-tête de la page Cours, cf. BOOK_MESH_NAME.
+/// ChooseDoc et ChooseDocLoop : de même avec trois feuilles, entre lesquelles
+/// il hésite — en-tête de la page Documents, cf. SHEETS_MESH_NAME.)
 ///
 /// Fichier compressé (meshopt + WebP, 12,9 Mo → 2,3 Mo) et allégé (squelette
 /// réduit aux os utiles) : après chaque export depuis Blender, le repasser
 /// dans tools/optimize-milo-glb. Un GLTFLoader créé à la main doit recevoir le
 /// décodeur meshopt (cf. miloAvatar.ts).
-/// (adresse avec l'empreinte du fichier : chaque export est retéléchargé, cf. versioned)
-export const MILO_MODEL_PATH = versioned("/MiloV22.glb");
+/// (défini à part, sans Three.js, pour pouvoir le télécharger d'avance)
+export { MILO_MODEL_PATH };
 
 /// Clips de lecture (apparition du livre, puis lecture en boucle), et le livre
 /// qu'ils animent. Le livre n'a de sens que pendant ces clips : comme tout
@@ -24,6 +27,14 @@ export const MILO_MODEL_PATH = versioned("/MiloV22.glb");
 export const READ_CLIP = "Read";
 export const READ_LOOP_CLIP = "ReadLoop";
 export const BOOK_MESH_NAME = "livre";
+
+/// Clips du choix d'un document (les feuilles apparaissent, puis Milo hésite en
+/// boucle), et les trois feuilles qu'ils animent (un cours, un bulletin, un
+/// exercice : un seul maillage). Masquées partout ailleurs, comme le livre
+/// (seul MiloChoosing3D les affiche).
+export const CHOOSE_DOC_CLIP = "ChooseDoc";
+export const CHOOSE_DOC_LOOP_CLIP = "ChooseDocLoop";
+export const SHEETS_MESH_NAME = "feuilles";
 
 /// Milo écrit au tableau de la salle de classe (pendant que la leçon s'écrit).
 /// Un seul clip, en trois temps : il se tourne vers l'ardoise d'un petit bond
@@ -121,18 +132,6 @@ export const KNOWN_ANIMATION_CLIPS = [
 	"OpenGift",
 	"Thinking",
 ];
-
-/// Meshes des accessoires équipables. Ils sont exclus du cadrage automatique
-/// pour que Milo garde la même taille quoi qu'il porte.
-///
-/// Base : les accessoires connus du .glb. Complétée par le catalogue de
-/// cosmétiques (champ `mesh_name`, cf. useEquippedMeshNames) dès qu'il est
-/// chargé, pour les objets ajoutés au modèle plus tard.
-export const ACCESSORY_MESH_NAMES = new Set<string>(KNOWN_ACCESSORY_MESH_NAMES);
-
-export function registerAccessoryMeshNames(names: Iterable<string>) {
-	for (const name of names) ACCESSORY_MESH_NAMES.add(name);
-}
 
 /// Vrai si l'objet appartient au corps de Milo : le nœud `Milo` (ou son torse
 /// `Milo_torse`) lui-même, ou l'un de ses sous-maillages quand le .glb découpe
@@ -370,6 +369,31 @@ export function getBodyBox(scene: THREE.Object3D) {
 		if (!meshBox.isEmpty()) box.union(meshBox);
 	});
 	return box;
+}
+
+/// Mesures du corps au repos, gardées par forme
+const bodyBounds = new WeakMap<THREE.BufferGeometry, { box: THREE.Box3; sphere: THREE.Sphere }>();
+
+/// Plusieurs Milo dans une même scène (le podium) ont le même corps : ses
+/// 28 000 sommets animés ne sont parcourus que pour le premier, les autres
+/// reprennent ses mesures. À appeler avant fitMiloToHeight().
+export function shareBodyBounds(scene: THREE.Object3D) {
+	/// (updateMatrixWorld() et non updateWorldMatrix() : elle seule tient compte
+	/// de la place du parent dans la mesure d'un maillage animé)
+	scene.updateWorldMatrix(true, false);
+	scene.updateMatrixWorld(true);
+	scene.traverse((child) => {
+		const mesh = child as THREE.SkinnedMesh;
+		if (!mesh.isSkinnedMesh || !isBodyPart(mesh)) return;
+		let known = bodyBounds.get(mesh.geometry);
+		if (!known) {
+			mesh.computeBoundingBox();
+			known = { box: mesh.boundingBox.clone(), sphere: mesh.boundingBox.getBoundingSphere(new THREE.Sphere()) };
+			bodyBounds.set(mesh.geometry, known);
+		}
+		mesh.boundingBox = known.box.clone();
+		mesh.boundingSphere = known.sphere.clone();
+	});
 }
 
 export function fitMiloToHeight(scene: THREE.Object3D, targetHeight: number) {

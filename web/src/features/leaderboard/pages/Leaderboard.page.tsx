@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -10,15 +10,16 @@ import { rankById, rankFor, rankImage } from "@features/duels/components/lobby/d
 import { displayName, initialOf, type RankingEntry, type RankingScope } from "@features/leaderboard/store/leaderboard.model";
 import PlayerSpotlight from "@features/leaderboard/components/PlayerSpotlight.component";
 import type { PodiumPlace } from "@features/leaderboard/components/Podium3D.component";
+import { lazyDecor } from "@shared/utils/lazyDecor";
 import "@features/leaderboard/styles/Leaderboard.css";
 
 /// La scène 3D (three.js) n'est chargée qu'avec la page
-const Podium3D = lazy(() => import("@features/leaderboard/components/Podium3D.component"));
+const Podium3D = lazyDecor(() => import("@features/leaderboard/components/Podium3D.component"));
 
 const PLACE_LABEL = ["1er", "2e", "3e"];
 
-/// Podium sans WebGL (ou pendant le chargement de la 3D) : les mêmes marches
-/// en CSS, avec le portrait du Milo de chaque joueur
+/// Podium sans WebGL : les mêmes marches en CSS, avec le portrait du Milo de
+/// chaque joueur
 const PodiumFlat: React.FC<{ top: RankingEntry[]; scope: RankingScope }> = ({ top, scope }) => (
 	<div className="lb-flat" aria-hidden="true">
 		{[1, 0, 2].map((i) => {
@@ -99,7 +100,8 @@ const LeaderboardPage: React.FC = () => {
 			<div className="lb">
 				<section className={`lb-hero${focus ? " is-focus" : ""}`} aria-labelledby="lb-title">
 					{top.length > 0 ? (
-						<Suspense fallback={<PodiumFlat top={top} scope={scope} />}>
+						/* (le temps que la 3D arrive : le ciel, comme pendant le chargement) */
+						<Suspense fallback={<div className="lb-hero__sky" aria-hidden="true" />}>
 							<Podium3D
 								top={top}
 								scope={scope}

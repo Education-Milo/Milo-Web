@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { RotateCcw, RotateCw } from "lucide-react";
 import type { DuelDance } from "@features/duels/components/DuelMilo3D.component";
@@ -8,6 +8,7 @@ import type { Cosmetic, CosmeticType } from "@features/cosmetics/store/cosmetics
 import { outfitWith, wearableOutfit } from "@features/cosmetics/utils/outfitRules";
 import Emoji3D from "@features/landing/ui/Emoji3D.component";
 import CosmeticVisual from "@features/milo-shop/components/CosmeticVisual.component";
+import { lazyDecor } from "@shared/utils/lazyDecor";
 
 /// Cabine d'essayage : le Milo de l'élève, en entier et avec sa tenue
 /// actuelle, enfile l'objet devant lui (geste « mettre ses lunettes » ou
@@ -15,7 +16,7 @@ import CosmeticVisual from "@features/milo-shop/components/CosmeticVisual.compon
 /// à la tenue actuelle ; on le fait tourner en le glissant. Une danse, il la
 /// danse. Scène 3D partagée (canal « shop ») : rouvrir la cabine est immédiat.
 
-const SharedMilo3D = lazy(() => import("@shared/components/SharedMilo3D.component"));
+const SharedMilo3D = lazyDecor(() => import("@shared/components/SharedMilo3D.component"));
 
 /// Objets qu'on met sur la tête : le geste des lunettes ; le reste : le geste du haut
 const HEAD_ITEMS: CosmeticType[] = ["cosmetic_hat", "cosmetic_glasses", "cosmetic_mustache"];

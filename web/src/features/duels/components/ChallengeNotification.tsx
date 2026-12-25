@@ -1,12 +1,18 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useQuery } from "@tanstack/react-query";
 import { Swords, X } from "lucide-react";
 import { useDuel } from "@features/duels/context/DuelContext";
 import { fetchUserByUsername } from "@shared/store/user/user.queries";
-import DuelMilo3D, { type DuelDance } from "@features/duels/components/DuelMilo3D.component";
+import type { DuelDance } from "@features/duels/components/DuelMilo3D.component";
 import Emoji3D from "@features/landing/ui/Emoji3D.component";
+import { lazyDecor } from "@shared/utils/lazyDecor";
 import "@features/duels/styles/ChallengePopup.css";
+
+/// La notification est présente sur tout le site : sans ça, Three.js serait
+/// téléchargé avec le reste de l'application, même sur la page de connexion.
+/// En attendant le Milo 3D (ou s'il manque), l'image du chevalier le remplace.
+const DuelMilo3D = lazyDecor(() => import("@features/duels/components/DuelMilo3D.component"));
 
 const RING_R = 30;
 const RING_C = 2 * Math.PI * RING_R;
@@ -85,7 +91,9 @@ const ChallengeNotification: React.FC = () => {
 							</ul>
 							<span className="cp-scene__floor" />
 							<img src="/duels/milo-chevalier.webp" alt="" className="cp-scene__fallback" draggable={false} />
-							<DuelMilo3D equippedMeshNames={challenger?.equipped_meshes ?? []} state="waiting" dance={dance} facing="right" className="cp-scene__milo" />
+							<Suspense fallback={null}>
+								<DuelMilo3D equippedMeshNames={challenger?.equipped_meshes ?? []} state="waiting" dance={dance} facing="right" className="cp-scene__milo" />
+							</Suspense>
 							<motion.span
 								className="cp-scene__swords"
 								initial={reduceMotion ? false : { scale: 0, rotate: -160 }}

@@ -15,10 +15,11 @@ const CookiesPage = lazy(() => import("@features/legal/pages/Cookies.page"));
 const TermsPage = lazy(() => import("@features/legal/pages/Terms.page"));
 const SalesPage = lazy(() => import("@features/legal/pages/Sales.page"));
 const AiCharterPage = lazy(() => import("@features/legal/pages/AiCharter.page"));
-const LinksPage = lazy(() => import("@features/links/pages/Links.page"));
+const LinksPage = lazy(withMilo(() => import("@features/links/pages/Links.page")));
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from "@shared/lib/queryClient";
 import { ROUTES } from "@shared/constants/routes";
+import { withMilo } from "@features/my-milo/utils/preloadMilo";
 
 const App: React.FC = () => {
 	const { isAuthenticated, isLoading } = useAuth();

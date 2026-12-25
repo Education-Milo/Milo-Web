@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 interface MiloAvatarProps {
 	/// Maillages équipés par CET utilisateur (champ `mesh_name` des cosmétiques).
@@ -9,6 +9,9 @@ interface MiloAvatarProps {
 	initials: string;
 	className?: string;
 }
+
+/// Un portrait n'est demandé que lorsqu'il approche de l'écran (px)
+const NEAR_SCREEN = "300px";
 
 /// Photo de profil : le Milo de l'utilisateur, avec ses accessoires.
 /// Le rendu 3D est mutualisé et mis en cache (cf. miloAvatar.ts), afin qu'une
@@ -21,8 +24,21 @@ const MiloAvatar: React.FC<MiloAvatarProps> = ({
 	const [src, setSrc] = useState<string | null>(null);
 	/// Clé stable : évite de relancer un rendu à chaque re-render du parent
 	const key = [...(equippedMeshNames ?? [])].sort().join("|");
+	const holder = useRef<HTMLSpanElement>(null);
+	const [near, setNear] = useState(false);
 
 	useEffect(() => {
+		const element = holder.current;
+		if (near || !element) return;
+		const observer = new IntersectionObserver(([entry]) => entry.isIntersecting && setNear(true), {
+			rootMargin: NEAR_SCREEN,
+		});
+		observer.observe(element);
+		return () => observer.disconnect();
+	}, [near]);
+
+	useEffect(() => {
+		if (!near) return;
 		let cancelled = false;
 		const names = key ? key.split("|") : [];
 		// Three.js n'est chargé qu'ici, après le premier affichage : la barre
@@ -38,10 +54,14 @@ const MiloAvatar: React.FC<MiloAvatarProps> = ({
 		return () => {
 			cancelled = true;
 		};
-	}, [key]);
+	}, [key, near]);
 
 	if (!src) {
-		return <span className={className}>{initials}</span>;
+		return (
+			<span ref={holder} className={className}>
+				{initials}
+			</span>
+		);
 	}
 
 	return (

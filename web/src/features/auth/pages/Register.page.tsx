@@ -10,6 +10,7 @@ import "@features/auth/styles/AuthShared.css";
 import "@features/auth/styles/Register.css";
 import MainButtonComponent from "@shared/components/MainButton.component";
 import { ClassSelector } from "@features/auth/components/ClassSelector.component";
+import { preloadMilo } from "@features/my-milo/utils/preloadMilo";
 
 const STEPS = [
 	{ id: "role", label: "Ton rôle" },
@@ -76,7 +77,8 @@ const Register: React.FC = () => {
 						</p>
 					</div>
 
-					<div className="form">
+					{/* Milo accueille le nouvel élève juste après : il se prépare pendant la saisie */}
+					<div className="form" onFocus={preloadMilo}>
 						<AuthErrorMessage message={generalError} />
 
 						<div className="form-row">

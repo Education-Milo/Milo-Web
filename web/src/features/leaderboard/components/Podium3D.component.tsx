@@ -10,6 +10,9 @@ import { FIRST_PLACE_CLIP, FIRST_PLACE_LOOP, TROPHY_MESH_NAME } from "@features/
 import { PoofSmoke } from "@features/my-milo/components/MiloPoof.component";
 import { POOF_TIMING } from "@features/my-milo/utils/miloPoof";
 import { useHoverOutline } from "@features/home/components/miloSchool/miloSchool.outline";
+import { holdBackgroundWork } from "@shared/utils/quietMoment";
+import { drawablesIn, warmUp } from "@shared/utils/sceneWarmup";
+import { createTurnQueue, type TurnQueue } from "@shared/utils/turnQueue";
 import { rankById, rankImage } from "@features/duels/components/lobby/duelRanks";
 import { displayName, type RankingEntry, type RankingScope } from "@features/leaderboard/store/leaderboard.model";
 import { LEADERBOARD_CHRISTMAS, resolveLeaderboardTheme } from "@features/leaderboard/utils/leaderboardTheme";
@@ -146,6 +149,8 @@ interface PodiumStepProps {
 	entry?: RankingEntry;
 	scope: RankingScope;
 	reduceMotion: boolean;
+	/// Tour de chargement des Milo ; absent tant que le décor n'est pas affiché
+	turns: TurnQueue | null;
 	/// Un Milo est mis en avant (zoom) : les étiquettes s'effacent
 	focusActive: boolean;
 	/// C'est celui-ci
@@ -159,7 +164,7 @@ interface PodiumStepProps {
 /// affiché d'un coup)
 const APPEAR = { delay: 0.1, duration: 0.55, hop: 0.14, smokeFor: 1.4 };
 
-const PodiumStep: React.FC<PodiumStepProps> = ({ step, entry, scope, reduceMotion, focusActive, focused, onSelect }) => {
+const PodiumStep: React.FC<PodiumStepProps> = ({ step, entry, scope, reduceMotion, turns, focusActive, focused, onSelect }) => {
 	const block = useRef<THREE.Group>(null);
 	const top = useRef<THREE.Group>(null);
 	const pop = useRef<THREE.Group>(null);
@@ -170,18 +175,20 @@ const PodiumStep: React.FC<PodiumStepProps> = ({ step, entry, scope, reduceMotio
 	const poofStart = useRef<number | null>(null);
 	/// Survol : contour blanc (sauf s'il est déjà mis en avant)
 	const hovered = useRef(false);
-	const [ready, setReady] = useState(false);
-	useHoverOutline(pop, () => hovered.current && !focused, [ready, entry?.user_id]);
-	/// Contour préparé dès que Milo est là : sinon son shader se compile au
-	/// premier survol, et l'image se fige un instant. (compile() et non
-	/// compileAsync() : celle-ci plante si un matériau est libéré pendant
-	/// qu'elle attend, au passage amis ↔ tous les joueurs par exemple)
-	const { gl, camera, scene } = useThree();
+	useHoverOutline(pop, () => hovered.current && !focused);
+	/// Les Milo se chargent l'un après l'autre : trois d'un coup figeaient l'écran
+	const [canLoad, setCanLoad] = useState(false);
+	const endTurn = useRef<(() => void) | null>(null);
+	const hasPlayer = entry !== undefined;
 	useEffect(() => {
-		const root = pop.current;
-		if (ready && root) gl.compile(root, camera, scene);
-	}, [ready, gl, camera, scene]);
+		if (!turns || !hasPlayer) return;
+		const end = turns.request(step.delay, () => setCanLoad(true));
+		endTurn.current = end;
+		return end;
+	}, [turns, hasPlayer, step.delay]);
 	const elapsed = useRef(reduceMotion ? 10 : 0);
+	/// La marche est en place : l'étiquette du joueur peut s'afficher au-dessus
+	const [risen, setRisen] = useState(false);
 	const numberTexture = useNumberTexture(step.place, step.edge);
 	const [dance, setDance] = useState<DuelDance | null>(null);
 	const seq = useRef(0);
@@ -195,7 +202,7 @@ const PodiumStep: React.FC<PodiumStepProps> = ({ step, entry, scope, reduceMotio
 	/// Une fois Milo affiché (shaders prêts), il salue / danse
 	const handleReady = useCallback(() => {
 		modelReady.current = true;
-		setReady(true);
+		endTurn.current?.();
 		window.setTimeout(play, reduceMotion ? 0 : 600 + step.delay * 1000);
 	}, [play, step.delay, reduceMotion]);
 
@@ -208,6 +215,7 @@ const PodiumStep: React.FC<PodiumStepProps> = ({ step, entry, scope, reduceMotio
 			top.current.position.y = STAGE_TOP + step.height * grow;
 			top.current.visible = t > 0.55;
 		}
+		if (!risen && t > 0.55) setRisen(true);
 		/// Marche en place et Milo prêt : pouf, puis Milo jaillit du nuage
 		const now = state.clock.elapsedTime;
 		if (appearAt.current === null && entry && modelReady.current && t > 0.55) {
@@ -270,20 +278,23 @@ const PodiumStep: React.FC<PodiumStepProps> = ({ step, entry, scope, reduceMotio
 							<cylinderGeometry args={[HIT_RADIUS, HIT_RADIUS, MILO_BOX, 12]} />
 						</mesh>
 						<group scale={MILO_SCALE}>
-							<Suspense fallback={null}>
-								<MiloModel
-									equippedMeshNames={entry.equipped_meshes}
-									state="waiting"
-									dance={dance}
-									facing={step.facing}
-									focusY={-DUEL_MILO_FIT_HEIGHT / 2}
-									onReady={handleReady}
-									gaze={false}
-									idleClip={step.idle}
-									idlePhase={step.phase}
-									hold={step.place === 1 ? FIRST_PLACE_HOLD : undefined}
-								/>
-							</Suspense>
+							{canLoad && (
+								<Suspense fallback={null}>
+									<MiloModel
+										equippedMeshNames={entry.equipped_meshes}
+										state="waiting"
+										dance={dance}
+										facing={step.facing}
+										focusY={-DUEL_MILO_FIT_HEIGHT / 2}
+										onReady={handleReady}
+										gaze={false}
+										idleClip={step.idle}
+										idlePhase={step.phase}
+										hold={step.place === 1 ? FIRST_PLACE_HOLD : undefined}
+										fixedOutfit
+									/>
+								</Suspense>
+							)}
 						</group>
 					</group>
 				)}
@@ -294,7 +305,7 @@ const PodiumStep: React.FC<PodiumStepProps> = ({ step, entry, scope, reduceMotio
 					position={[0, entry ? MILO_HEIGHT + 0.22 : 0.4, 0]}
 					center
 					zIndexRange={[20, 0]}
-					style={{ pointerEvents: "none", opacity: focusActive ? 0 : 1, transition: "opacity 0.3s ease" }}
+					style={{ pointerEvents: "none", opacity: focusActive || !risen ? 0 : 1, transition: "opacity 0.3s ease" }}
 				>
 					{entry && league ? (
 						<div className={`lb-plate lb-plate--${step.place}${entry.is_me ? " is-me" : ""}`}>
@@ -409,6 +420,43 @@ const CameraRig: React.FC<{ reduceMotion: boolean; focus: PodiumPlace | null }> 
 		camera.position.copy(rig.outPos);
 		camera.lookAt(rig.outLook);
 	});
+	return null;
+};
+
+/// Ajoute ses enfants l'un après l'autre, un par image : construit d'un bloc,
+/// le décor figeait l'écran
+const PieceByPiece: React.FC<{ children: React.ReactNode; onDone: () => void }> = ({ children, onDone }) => {
+	const pieces = React.Children.toArray(children);
+	const [count, setCount] = useState(1);
+	const done = count >= pieces.length;
+	useEffect(() => {
+		if (done) {
+			onDone();
+			return;
+		}
+		const id = requestAnimationFrame(() => setCount((shown) => shown + 1));
+		return () => cancelAnimationFrame(id);
+	}, [count, done, onDone]);
+	return <>{pieces.slice(0, count)}</>;
+};
+
+/// Prépare le décor avant de l'afficher : jusque-là, le ciel de la page reste
+/// visible, et l'écran ne se fige pas
+const DecorWarmup: React.FC<{ onReady: () => void }> = ({ onReady }) => {
+	const { gl, camera, scene } = useThree();
+	useEffect(() => {
+		/// (three.js relit sinon le journal de chaque shader, ce qui bloque la page)
+		gl.debug.checkShaderErrors = false;
+		let cancelled = false;
+		const done = () => {
+			if (!cancelled) onReady();
+		};
+		/// (parties masquées comprises : la fumée et les confettis arrivent juste après)
+		warmUp({ gl, objects: drawablesIn(scene, { hidden: true }), camera, scene, cancelled: () => cancelled }).then(done, done);
+		return () => {
+			cancelled = true;
+		};
+	}, [gl, camera, scene, onReady]);
 	return null;
 };
 
@@ -554,6 +602,8 @@ function useOnScreen(target: React.RefObject<HTMLElement | null>) {
 /// suivre (mesuré une fois l'arrivée des Milo passée, qui charge forcément)
 const MAX_DPR = 1.5;
 const PERF_WATCH_AFTER_MS = 6000;
+/// Pendant l'arrivée du podium, les portraits de la page attendent (au plus ce délai)
+const ARRIVAL_MS = 4000;
 
 interface Podium3DProps {
 	/// Les trois premiers du classement (1 à 3 entrées), dans l'ordre
@@ -592,6 +642,17 @@ const Podium3D: React.FC<Podium3DProps> = ({ top, scope, reduceMotion, fallback,
 	}, []);
 	const wrapper = useRef<HTMLDivElement>(null);
 	const onScreen = useOnScreen(wrapper);
+	/// Arrivée par étapes : le décor, puis les Milo un par un
+	const [turnQueue] = useState(createTurnQueue);
+	const [decorBuilt, setDecorBuilt] = useState(false);
+	const [decorReady, setDecorReady] = useState(false);
+	const warmDecor = useCallback(() => setDecorBuilt(true), []);
+	const showDecor = useCallback(() => setDecorReady(true), []);
+	useEffect(() => {
+		const release = holdBackgroundWork(ARRIVAL_MS);
+		turnQueue.onceDone(release);
+		return release;
+	}, [turnQueue]);
 	const [maxDpr, setMaxDpr] = useState(MAX_DPR);
 	const [watchPerf, setWatchPerf] = useState(false);
 	useEffect(() => {
@@ -603,7 +664,7 @@ const Podium3D: React.FC<Podium3DProps> = ({ top, scope, reduceMotion, fallback,
 		<div ref={wrapper} className="lb-scene3d" aria-hidden="true">
 			<Canvas
 				fallback={fallback}
-				frameloop={onScreen ? "always" : "never"}
+				frameloop={onScreen && decorReady ? "always" : "never"}
 				/* (la scène occupe tout l'écran : résolution plafonnée pour rester fluide) */
 				dpr={[1, maxDpr]}
 				camera={{ position: [0, 4, 16], fov: CAMERA_FOV }}
@@ -623,52 +684,62 @@ const Podium3D: React.FC<Podium3DProps> = ({ top, scope, reduceMotion, fallback,
 				<CameraRig reduceMotion={reduceMotion} focus={focus} />
 				<Suspense fallback={null}>
 					<Backdrop animate={animate} night={night} snowy={christmas} />
+					{decorBuilt && <DecorWarmup onReady={showDecor} />}
 				</Suspense>
-				<Forest snowy={christmas} />
-				<Bushes spots={FOREST_BUSHES} snowy={christmas} />
-				<Stage />
-				<Bushes spots={BUSHES} snowy={christmas} />
-				<StageSpots spots={SPOTS} night={night} />
-				{/* (remontée au changement de vue : la texture est dessinée une fois ; assez
-				    près du podium pour rester entier quand la scène est en plein écran) */}
-				<Easel key={scope} position={[-3.72, STAGE_TOP, -0.4]} rotationY={0.42} subtitle={scope === "global" ? "de Milo" : "des amis"} />
-				<Balloons anchor={[-3.05, STAGE_TOP, -1.25]} balloons={leftBalloons} animate={animate} />
-				{christmas ? (
-					<ChristmasTree position={TREE_SPOT} night={night} animate={animate} />
-				) : (
-					<Balloons anchor={[3.75, STAGE_TOP, 0.6]} balloons={RIGHT_BALLOONS} animate={animate} />
-				)}
-				{christmas && <Snowman spot={SNOWMAN_SPOT} />}
-				{christmas && animate && <Snowfall count={LEADERBOARD_CHRISTMAS.snowflakes} night={night} animate={animate} area={SNOW_AREA} size={SNOWFLAKE_SIZE} />}
-				<Pole position={[-POLE_X, STAGE_TOP, POLE_Z]} height={POLE_HEIGHT} />
-				<Pole position={[POLE_X, STAGE_TOP, POLE_Z]} height={POLE_HEIGHT} />
-				{/* Noël : guirlande lumineuse en haut, fanions rouge, vert, crème et or en bas */}
-				{christmas ? (
-					<LightString from={[-POLE_X, ropeTop, POLE_Z]} to={[POLE_X, ropeTop, POLE_Z]} sag={0.75} night={night} animate={animate} />
-				) : (
-					<Bunting from={[-POLE_X, ropeTop, POLE_Z]} to={[POLE_X, ropeTop, POLE_Z]} sag={0.75} seed={3} animate={animate} />
-				)}
-				<Bunting
-					from={[-POLE_X, ropeTop - 0.35, POLE_Z]}
-					to={[POLE_X, ropeTop - 0.35, POLE_Z]}
-					sag={1.25}
-					seed={8}
-					animate={animate}
-					colors={christmas ? XMAS : undefined}
-				/>
-				{STEPS.map((step) => (
-					<PodiumStep
-						key={top[step.place - 1]?.user_id ?? `libre-${step.place}`}
-						step={step}
-						entry={top[step.place - 1]}
-						scope={scope}
-						reduceMotion={reduceMotion}
-						focusActive={focus !== null}
-						focused={focus === step.place}
-						onSelect={() => onFocus(step.place)}
-					/>
-				))}
-				<ConfettiDirector burst={burst} reduceMotion={reduceMotion} onStart={cheer} />
+				<PieceByPiece onDone={warmDecor}>
+					<>
+						<Forest snowy={christmas} />
+						<Bushes spots={FOREST_BUSHES} snowy={christmas} />
+						<Bushes spots={BUSHES} snowy={christmas} />
+					</>
+					<>
+						<Stage />
+						<StageSpots spots={SPOTS} night={night} />
+						<Pole position={[-POLE_X, STAGE_TOP, POLE_Z]} height={POLE_HEIGHT} />
+						<Pole position={[POLE_X, STAGE_TOP, POLE_Z]} height={POLE_HEIGHT} />
+						{/* Noël : guirlande lumineuse en haut, fanions rouge, vert, crème et or en bas */}
+						{christmas ? (
+							<LightString from={[-POLE_X, ropeTop, POLE_Z]} to={[POLE_X, ropeTop, POLE_Z]} sag={0.75} night={night} animate={animate} />
+						) : (
+							<Bunting from={[-POLE_X, ropeTop, POLE_Z]} to={[POLE_X, ropeTop, POLE_Z]} sag={0.75} seed={3} animate={animate} />
+						)}
+						<Bunting
+							from={[-POLE_X, ropeTop - 0.35, POLE_Z]}
+							to={[POLE_X, ropeTop - 0.35, POLE_Z]}
+							sag={1.25}
+							seed={8}
+							animate={animate}
+							colors={christmas ? XMAS : undefined}
+						/>
+					</>
+					<>
+						{/* (remontée au changement de vue : la texture est dessinée une fois ; assez
+						    près du podium pour rester entier quand la scène est en plein écran) */}
+						<Easel key={scope} position={[-3.72, STAGE_TOP, -0.4]} rotationY={0.42} subtitle={scope === "global" ? "de Milo" : "des amis"} />
+						<Balloons anchor={[-3.05, STAGE_TOP, -1.25]} balloons={leftBalloons} animate={animate} />
+						{christmas ? (
+							<ChristmasTree position={TREE_SPOT} night={night} animate={animate} />
+						) : (
+							<Balloons anchor={[3.75, STAGE_TOP, 0.6]} balloons={RIGHT_BALLOONS} animate={animate} />
+						)}
+						{christmas && <Snowman spot={SNOWMAN_SPOT} />}
+						{christmas && animate && <Snowfall count={LEADERBOARD_CHRISTMAS.snowflakes} night={night} animate={animate} area={SNOW_AREA} size={SNOWFLAKE_SIZE} />}
+					</>
+					{STEPS.map((step) => (
+						<PodiumStep
+							key={top[step.place - 1]?.user_id ?? `libre-${step.place}`}
+							step={step}
+							entry={top[step.place - 1]}
+							scope={scope}
+							reduceMotion={reduceMotion}
+							turns={decorReady ? turnQueue : null}
+							focusActive={focus !== null}
+							focused={focus === step.place}
+							onSelect={() => onFocus(step.place)}
+						/>
+					))}
+					<ConfettiDirector burst={burst} reduceMotion={reduceMotion} onStart={cheer} />
+				</PieceByPiece>
 			</Canvas>
 		</div>
 	);

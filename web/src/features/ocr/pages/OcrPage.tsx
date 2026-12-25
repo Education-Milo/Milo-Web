@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { useOcrWorkflow } from "../hooks/useOcrWorkflow";
 import { OcrTypeSelector } from "@features/ocr/components/OcrTypeSelector/OcrTypeSelector";
@@ -7,12 +7,16 @@ import { OcrActionModal } from "../components/OcrActionModal/OcrActionModal";
 import { useOcrStore } from "../store/ocr.store";
 import { useBulletinStore } from "../store/bulletin.store";
 import { BulletinResult } from "@features/ocr/components/BulletinResult/BulletinResult";
+import MiloHeroArt from "@shared/components/MiloHeroArt.component";
 import ScreenLayout from "@shared/components/ScreenLayout.component";
-import Emoji3D from "@features/landing/ui/Emoji3D.component";
-import DuelMilo3D, { type DuelDance } from "@features/duels/components/DuelMilo3D.component";
-import { useEquippedMeshNames } from "@features/cosmetics/hooks/useEquippedMeshNames";
+import type { MiloHeroDance } from "@features/my-milo/components/MiloHero3D.component";
 import { getAiErrorMessage } from "@shared/lib/aiRequests";
+import { lazyDecor } from "@shared/utils/lazyDecor";
+import { isWebGLAvailable } from "@shared/utils/webgl";
 import "@features/ocr/styles/OcrImport.css";
+
+/// Milo en 3D : sa scène n'est téléchargée qu'après la page
+const MiloChoosing3D = lazyDecor(() => import("@features/ocr/components/miloChoosing/MiloChoosing3D.component"));
 
 const STEPS = ["Choisis le type", "Dépose ton fichier", "Milo s'occupe du reste"];
 /// Danses jouées quand on clique sur Milo
@@ -30,8 +34,10 @@ const OcrPage: React.FC = () => {
 	const resetOcrWorkflow = useOcrStore((state) => state.reset);
 	const reportCard = useBulletinStore((state) => state.reportCard);
 	const reduceMotion = useReducedMotion();
-	const { equippedMeshNames } = useEquippedMeshNames();
-	const [dance, setDance] = useState<DuelDance | null>(null);
+	/// Comme sur la page Cours : une image fixe sans WebGL, ou si l'élève a
+	/// demandé moins d'animations
+	const milo3D = !reduceMotion && isWebGLAvailable();
+	const [dance, setDance] = useState<MiloHeroDance | null>(null);
 	const seq = useRef(0);
 	const taunt = () => {
 		seq.current += 1;
@@ -66,7 +72,7 @@ const OcrPage: React.FC = () => {
 	return (
 		<ScreenLayout>
 			<div className="oi">
-				{/* ─── En-tête : carte blanche, aplat feu avec Milo ─── */}
+				{/* ─── En-tête : la même carte que la page Cours ─── */}
 				<motion.section
 					className="oi-hero"
 					initial={reduceMotion ? false : { opacity: 0, y: 20 }}
@@ -95,15 +101,17 @@ const OcrPage: React.FC = () => {
 							))}
 						</ol>
 					</div>
-					{/* Ton Milo en 3D, dans sa tenue : un clic le fait danser */}
-					<button type="button" className="oi-hero__art" onClick={taunt} aria-label="Faire danser Milo">
-						<span className="oi-hero__sun" aria-hidden="true" />
-						<span className="oi-hero__loader" aria-hidden="true" />
-						<DuelMilo3D equippedMeshNames={equippedMeshNames ?? []} state="waiting" dance={dance} facing="right" className="oi-hero__milo3d" />
-						<Emoji3D name="books" className="oi-hero__float oi-hero__float--1" />
-						<Emoji3D name="light_bulb" className="oi-hero__float oi-hero__float--2" />
-						<Emoji3D name="sparkles" className="oi-hero__float oi-hero__float--3" />
-					</button>
+					{/* Ton Milo en 3D, dans sa tenue, qui ne sait pas quelle feuille donner :
+					    un clic le fait danser */}
+					{milo3D ? (
+						<MiloHeroArt icons={["books", "light_bulb"]} onClick={taunt} label="Faire danser Milo">
+							<Suspense fallback={null}>
+								<MiloChoosing3D dance={dance} />
+							</Suspense>
+						</MiloHeroArt>
+					) : (
+						<img src="/lesson/milo-cours.webp" alt="" className="oi-hero__milo" draggable={false} />
+					)}
 				</motion.section>
 
 				{/* ─── Étape 1 : type de document ─── */}

@@ -1,10 +1,11 @@
-import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, X } from "lucide-react";
 import MiloAvatar from "@shared/components/MiloAvatar.component";
 import ConfettiBurst from "@shared/components/quiz/ConfettiBurst.component";
 import { canPlay } from "@shared/constants/roles";
+import { lazyDecor } from "@shared/utils/lazyDecor";
 import { useUserStore } from "@shared/store/user/user.store";
 import { useEquippedMeshNames } from "@features/cosmetics/hooks/useEquippedMeshNames";
 import { useDuel } from "@features/duels/context/DuelContext";
@@ -16,7 +17,7 @@ import "@features/milo-buddy/styles/MiloBuddy.css";
 
 /// La bulle est présente sur tout le site : Three.js n'est téléchargé qu'à
 /// la première réaction de Milo, pas avec le reste de l'application
-const SharedMilo3D = lazy(() => import("@shared/components/SharedMilo3D.component"));
+const SharedMilo3D = lazyDecor(() => import("@shared/components/SharedMilo3D.component"));
 
 /// La bulle de Milo : le Milo de l'élève (avec sa tenue) surgit en bas à
 /// droite quand il se passe quelque chose, joue une animation, dit un mot,

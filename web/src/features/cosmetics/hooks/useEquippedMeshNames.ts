@@ -1,13 +1,13 @@
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 import { useCosmetics, useEquipped } from "@features/cosmetics/store/cosmetics.queries";
-import { registerAccessoryMeshNames } from "@features/my-milo/utils/miloModel";
 import { wearableOutfit } from "@features/cosmetics/utils/outfitRules";
 
 /**
  * Maillages à afficher sur le Milo du joueur connecté, d'après
- * GET /user/{id}/locker/equipped. Enregistre aussi au passage tous les
- * maillages connus du catalogue, pour que les utilitaires 3D sachent quels
- * accessoires masquer.
+ * GET /user/{id}/locker/equipped.
+ *
+ * Utilisé par la bulle de Milo, sur tout le site : ne rien importer ici qui
+ * dépende de Three.js (miloModel.ts…), il reviendrait dans le démarrage.
  */
 export const useEquippedMeshNames = () => {
 	const { data: equipped, isSuccess } = useEquipped();
@@ -23,10 +23,6 @@ export const useEquippedMeshNames = () => {
 		});
 		return [...names].sort();
 	}, [catalogue, equipped]);
-
-	useEffect(() => {
-		registerAccessoryMeshNames(accessoryMeshNames);
-	}, [accessoryMeshNames]);
 
 	/// (sans ce qu'un costume empêche de porter avec lui, cf. outfitRules)
 	const equippedMeshNames = useMemo(

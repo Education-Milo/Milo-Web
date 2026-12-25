@@ -12,6 +12,7 @@ import {
 	findFirstAction,
 	fitMiloToHeight,
 	prepareMiloScene,
+	shareBodyBounds,
 	warnClipFallbackOnce,
 } from "@features/my-milo/utils/miloModel";
 import {
@@ -27,6 +28,7 @@ import {
 } from "@features/exercices/data/miloQcm.animations";
 import { useMiloGaze } from "@features/landing/hooks/useMiloGaze";
 import { EmoteFx } from "@features/my-milo/components/EmoteFx.component";
+import { drawablesIn, warmUp } from "@shared/utils/sceneWarmup";
 
 /// Avance (s) avec laquelle la boucle d'un clip `hold` est relancée
 const HOLD_WRAP_MARGIN = 0.25;
@@ -79,6 +81,7 @@ export function MiloModel({
 	idleClip,
 	idlePhase = 0,
 	hold,
+	fixedOutfit = false,
 }: Omit<DuelMilo3DProps, "className" | "onReady" | "mountDelayMs" | "maxDpr"> & {
 	onReady: () => void;
 	/// Hauteur visée par la caméra (par défaut : le haut du corps ; plus bas
@@ -97,6 +100,9 @@ export function MiloModel({
 	/// sa boucle finale au lieu de revenir à l'attente, et `mesh` (l'objet qu'il
 	/// tient dans ce clip) n'est affiché que pendant ce clip
 	hold?: { clip: string; loopStart: number; loopEnd: number; mesh?: string };
+	/// Sa tenue ne changera pas : seul ce qu'il porte est préparé, petit à petit
+	/// (plusieurs Milo dans une même scène), au lieu de tous les accessoires
+	fixedOutfit?: boolean;
 }) {
 	const group = useRef<THREE.Group>(null);
 	const baseRotationY = facing === "left" ? -0.35 : facing === "front" ? 0 : 0.35;
@@ -275,6 +281,7 @@ export function MiloModel({
 	/// navigateur le permet, au lieu de figer l'écran à la première image
 	useEffect(() => {
 		if (!scene) return;
+		if (fixedOutfit) shareBodyBounds(scene);
 		fitMiloToHeight(scene, FIT_HEIGHT);
 		let cancelled = false;
 		const show = () => {
@@ -283,6 +290,13 @@ export function MiloModel({
 			invalidate();
 			onReady();
 		};
+		if (fixedOutfit) {
+			const objects = [...drawablesIn(scene), ...(holdMesh ? drawablesIn(holdMesh, { hidden: true }) : [])];
+			warmUp({ gl, objects, camera, scene: root, cancelled: () => cancelled }).then(show, show);
+			return () => {
+				cancelled = true;
+			};
+		}
 		/// (compile() ne parcourt que les objets visibles : Milo l'est le temps de l'appel)
 		scene.visible = true;
 		const compiling = gl.compileAsync(root, camera);
@@ -291,7 +305,7 @@ export function MiloModel({
 		return () => {
 			cancelled = true;
 		};
-	}, [scene, invalidate, onReady, gl, camera, root]);
+	}, [scene, invalidate, onReady, gl, camera, root, fixedOutfit, holdMesh]);
 
 	useFrame((_, delta) => {
 		/// Rotation à la souris, amortie
@@ -398,6 +412,7 @@ const DuelMilo3D: React.FC<DuelMilo3DProps> = ({ className = "", onReady, mountD
 	);
 };
 
+/// (dès le chargement de ce fichier : preloadMilo() compte dessus)
 useGLTF.preload(MILO_MODEL_PATH);
 
 export default DuelMilo3D;

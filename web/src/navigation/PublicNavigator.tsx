@@ -5,11 +5,13 @@ const LoginScreen = lazy(() => import('@features/auth/pages/Login.page'));
 const RoleSelectScreen = lazy(() => import('@features/auth/pages/RoleSelect.page'));
 const RegisterScreen = lazy(() => import('@features/auth/pages/Register.page'));
 const ForgotPasswordScreen = lazy(() => import('@features/auth/pages/ForgotPassword.page'));
-const VitrinePage = lazy(() => import('@features/landing/pages/Vitrine.page'));
+// withMilo : Milo est à l'écran sur cette page, ou sur celle qui la suit
+const VitrinePage = lazy(withMilo(() => import('@features/landing/pages/Vitrine.page')));
 const ContactPage = lazy(() => import('@features/landing/pages/Contact.page'));
 const FAQPage = lazy(() => import('@features/landing/pages/FAQ.page'));
-const ProfilePickerPage = lazy(() => import('@features/account/pages/ProfilePicker.page'));
+const ProfilePickerPage = lazy(withMilo(() => import('@features/account/pages/ProfilePicker.page')));
 import { ROUTES } from '@shared/constants/routes';
+import { withMilo } from '@features/my-milo/utils/preloadMilo';
 
 const PublicNavigator: React.FC = () => {
   return (

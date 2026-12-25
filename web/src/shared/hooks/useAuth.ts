@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { useAuthStore } from '@shared/store/auth/auth.store';
+import { hasSessionHint, useAuthStore } from '@shared/store/auth/auth.store';
 import { useUserStore } from '@shared/store/user/user.store';
+import { preloadMilo } from '@features/my-milo/utils/preloadMilo';
 
 export const useAuth = () => {
   const [isLoading, setIsLoading] = useState(true);
@@ -16,6 +17,9 @@ export const useAuth = () => {
     let isMounted = true;
 
     const initializeAuth = async () => {
+      // Session à rouvrir : Milo est partout dans l'application (accueil, menu…),
+      // il se prépare sans attendre la réponse du serveur
+      if (hasSessionHint()) preloadMilo();
       try {
         const hasSession = await bootstrapSession();
         if (!isMounted) return;

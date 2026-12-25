@@ -39,7 +39,7 @@ const setSessionHint = (active: boolean) => {
     // stockage indisponible : on tentera simplement le refresh
   }
 };
-const hasSessionHint = () => {
+export const hasSessionHint = () => {
   try {
     return localStorage.getItem(SESSION_HINT_KEY) === '1';
   } catch {
