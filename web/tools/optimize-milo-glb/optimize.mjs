@@ -8,6 +8,9 @@
 // 0. Ne garde que la hiérarchie « rig » : le metarig et les formes des
 //    contrôleurs Rigify (WGT-…) partent avec l'export Blender mais ne servent
 //    qu'à l'animateur.
+//    L'écrasement et l'étirement du corps entier (dessin animé), animés dans
+//    Blender sur l'os « etirement » qui ne tient rien, passent sur le nœud
+//    « rig » : le rig Rigify ne supporte pas d'être lui-même mis à l'échelle.
 // 1. Retire les pistes d'animation des os qui ne déforment aucun sommet et ne
 //    portent aucun accessoire : contrôleurs et os MCH du rig Rigify. Les os
 //    pondérés, ceux qui portent un maillage (tie sous chest, auréole sous la
@@ -54,6 +57,8 @@ const REST_TOLERANCE = 1e-5;
 const POSITION_STEP = 1 / 4096;
 /// Nom du nœud racine du personnage dans l'export
 const RIG_NAME = "rig";
+/// Os qui porte l'écrasement et l'étirement du corps entier (dessin animé)
+const STRETCH_BONE = "etirement";
 
 await MeshoptEncoder.ready;
 await MeshoptDecoder.ready;
@@ -89,6 +94,18 @@ const removeChannel = (animation, channel) => {
 		sampler.dispose();
 	}
 };
+
+// 0 bis. L'écrasement et l'étirement du corps entier : l'échelle de l'os
+//    « etirement » passe sur le nœud « rig »
+const stretch = root.listNodes().find((node) => node.getName() === STRETCH_BONE);
+const rigNode = root.listNodes().find((node) => node.getName() === RIG_NAME);
+if (stretch && rigNode) {
+	for (const animation of root.listAnimations()) {
+		for (const channel of animation.listChannels()) {
+			if (channel.getTargetNode() === stretch && channel.getTargetPath() === "scale") channel.setTargetNode(rigNode);
+		}
+	}
+}
 
 // 1. Os utiles : pondérés, porteurs d'un maillage, et leurs parents
 const parentOf = new Map();
