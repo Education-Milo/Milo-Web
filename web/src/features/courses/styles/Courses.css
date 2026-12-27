@@ -498,14 +498,21 @@
 	.co-icon { width: 64px; height: 64px; }
 	.co-icon img { width: 42px; height: 42px; }
 	.co-chapters, .co-lessons, .co-subjects { grid-template-columns: minmax(0, 1fr); }
-	/* Les quatre classes se partagent la largeur, l'intitulé au-dessus */
+	/* Les quatre classes se partagent la largeur, l'intitulé au-dessus. La
+	   classe choisie prend en plus la place de sa coche : en colonnes égales,
+	   son nom sortait de la case. */
 	.co-levels { flex-wrap: wrap; gap: 8px; width: 100%; border-radius: 26px; padding: 10px; }
 	.co-levels__label { padding-left: 6px; }
-	.co-levels__rail { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
-	.co-level { min-width: 0; padding: 0 4px; }
+	.co-levels__rail { flex-wrap: wrap; width: 100%; }
+	.co-level { flex: 1 1 auto; min-width: 0; padding: 0 3px; font-size: 1rem; }
+	.co-level.is-on { padding: 0 7px; }
 	.co-hero__copy, .co-hero__meta { width: 100%; }
 	.co-crumbs { flex-wrap: wrap; }
 	.co-crumb { max-width: 160px; }
+}
+/* Très petit écran : deux classes par ligne plutôt qu'une seule à la traîne */
+@media (max-width: 356px) {
+	.co-level { flex-basis: 40%; }
 }
 @media (prefers-reduced-motion: reduce) {
 	.co-card, .co-card *, .co-level, .co-back, .co-back svg { transition: none; }

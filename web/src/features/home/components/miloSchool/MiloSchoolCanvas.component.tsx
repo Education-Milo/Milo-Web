@@ -61,13 +61,14 @@ function getPersistent(): Persistent {
 
 
 /** Une erreur dans la scène 3D ne doit pas emporter l'accueil */
-class SceneBoundary extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
+class SceneBoundary extends React.Component<{ children: React.ReactNode; onFailed: () => void }, { failed: boolean }> {
 	state = { failed: false };
 	static getDerivedStateFromError() {
 		return { failed: true };
 	}
 	componentDidCatch(error: unknown) {
 		console.warn("[accueil] scène 3D indisponible", error);
+		this.props.onFailed();
 	}
 	render() {
 		return this.state.failed ? null : this.props.children;
@@ -79,17 +80,19 @@ export interface MiloSchoolCanvasProps {
 	/** Juste avant de décrocher la toile : la scène se prépare pour une
 	 *  dernière image, que la toile montrera au retour */
 	onDetach?: () => void;
+	/** La scène n'a pas pu s'afficher (fichier introuvable, réseau coupé…) */
+	onFailed?: () => void;
 	/** Réglages du moteur : lus à la création seulement (objets constants) */
 	config: Omit<RenderProps<HTMLCanvasElement>, "size" | "frameloop" | "events" | "onCreated">;
 	onCreated?: (state: Parameters<NonNullable<RenderProps<HTMLCanvasElement>["onCreated"]>>[0]) => void;
 	children: React.ReactNode;
 }
 
-const MiloSchoolCanvas: React.FC<MiloSchoolCanvasProps> = ({ frameloop, onDetach, config, onCreated, children }) => {
+const MiloSchoolCanvas: React.FC<MiloSchoolCanvasProps> = ({ frameloop, onDetach, onFailed, config, onCreated, children }) => {
 	const host = useRef<HTMLDivElement>(null);
-	const latest = useRef({ frameloop, onDetach, config, onCreated, children });
+	const latest = useRef({ frameloop, onDetach, onFailed, config, onCreated, children });
 	useLayoutEffect(() => {
-		latest.current = { frameloop, onDetach, config, onCreated, children };
+		latest.current = { frameloop, onDetach, onFailed, config, onCreated, children };
 	});
 
 	/// Configure (taille, boucle de rendu) puis rend le contenu dans la scène persistante
@@ -113,7 +116,7 @@ const MiloSchoolCanvas: React.FC<MiloSchoolCanvasProps> = ({ frameloop, onDetach
 		if (paused) return;
 		p.store = p.root.render(
 			<QueryClientProvider client={queryClient}>
-				<SceneBoundary>
+				<SceneBoundary onFailed={() => latest.current.onFailed?.()}>
 					<Suspense fallback={null}>{content}</Suspense>
 				</SceneBoundary>
 			</QueryClientProvider>,

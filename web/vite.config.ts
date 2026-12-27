@@ -18,7 +18,7 @@ function publicAssetVersions(dir = resolve(__dirname, "public"), root = dir): Re
 		const path = join(dir, name);
 		const url = "/" + relative(root, path).split(sep).join("/");
 		if (statSync(path).isDirectory()) Object.assign(out, publicAssetVersions(path, root));
-		else if (name.endsWith(".glb") || url.startsWith("/landing/milo/")) {
+		else if (name.endsWith(".glb") || url.startsWith("/landing/milo/") || url.startsWith("/ecole/")) {
 			out[url] = createHash("sha1").update(readFileSync(path)).digest("hex").slice(0, 10);
 		}
 	}

@@ -183,8 +183,9 @@ button.sb-mobile-close { display: none; }
 @media (max-width: 768px) {
 	:root { --sb-width: min(300px, 82vw); }
 
-	.sb-sidebar { transform: translateX(-100%); transition: transform 0.35s var(--sb-spring); box-shadow: 8px 0 40px rgba(120, 50, 10, 0.18); }
-	.sb-sidebar.open { transform: translateX(0); }
+	/* L'ombre ne vient qu'avec le tiroir ouvert : fermé, elle ternissait le bord de la page */
+	.sb-sidebar { transform: translateX(-100%); transition: transform 0.35s var(--sb-spring); box-shadow: none; }
+	.sb-sidebar.open { transform: translateX(0); box-shadow: 8px 0 40px rgba(120, 50, 10, 0.18); }
 	.main-container { margin-left: 0; padding-top: 64px; }
 
 	/* border-box : même raison que .sb-sidebar, le reset global n'est pas chargé partout */
@@ -202,16 +203,18 @@ button.sb-mobile-close { display: none; }
 	.sb-header .sb-logo { display: none; }
 	.sb-header { padding: 4px 2px 18px; }
 
-	.sb-header-actions { width: 100%; gap: 10px; }
+	/* « Fermer » et « Notifications » tiennent dans le tiroir, l'un sous l'autre s'il
+	   le faut : trop larges, ils en sortaient et se voyaient même menu fermé */
+	.sb-header-actions { flex-wrap: wrap; width: 100%; gap: 8px; }
 
 	.sb-header-actions .sb-icon-btn {
-		flex: 1;
+		flex: 1 1 auto;
 		width: auto;
 		height: auto;
-		padding: 13px 16px;
+		padding: 13px 9px;
 		border-radius: 16px;
 		background: var(--sb-bg-soft);
-		gap: 8px;
+		gap: 6px;
 		font-family: var(--sb-font);
 		font-weight: 700;
 		font-size: 1rem;

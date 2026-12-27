@@ -117,7 +117,8 @@
 .mp-hero__progress-sub { margin: 0; font-size: 1rem; color: var(--text-2); }
 .mp-hero__progress-title { margin: 0; font-size: 1.125rem; font-weight: 700; line-height: 1.25; }
 
-.mp-ring { position: relative; display: grid; place-items: center; }
+/* L'anneau garde sa taille : écrasé par la rangée, son dessin débordait sur le texte */
+.mp-ring { flex: none; position: relative; display: grid; place-items: center; }
 .mp-ring svg { position: absolute; inset: 0; }
 .mp-ring__center { position: relative; display: grid; justify-items: center; gap: 4px; }
 .mp-ring__value { font-family: var(--f-display); font-size: 1.9rem; line-height: 0.9; color: var(--milo-encre); }
@@ -575,7 +576,8 @@
 @media (max-width: 900px) {
 	.mp-badges { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-@media (max-width: 860px) {
+/* L'archer passe sous le texte dès que la colonne devient trop étroite pour l'anneau */
+@media (max-width: 940px) {
 	.mp-hero { grid-template-columns: minmax(0, 1fr); }
 	.mp-hero__art { min-height: 0; }
 }
@@ -593,5 +595,6 @@
 	.mp-badge__month { font-size: 1.25rem; }
 	.mp-all { padding: 22px 16px 24px; border-radius: 32px; }
 	.mp-all__head { flex-wrap: wrap; }
-
+	/* Marges resserrées pour laisser la place au texte, à côté de l'anneau */
+	.mp-hero__progress { gap: 14px; padding-right: 16px; }
 }

@@ -1,7 +1,10 @@
+import { useEffect, useState } from "react";
 import * as THREE from "three";
 
-/// Textures de la cour de l'école, dessinées une fois dans des canvas :
-/// rien à télécharger hormis la porte et l'intérieur de la classe (images).
+/// Textures dessinées une fois dans des canvas, sans rien à télécharger : le ciel,
+/// les lueurs, les papillons, le compteur des missions, le courrier… L'école
+/// elle-même vient de Blender (voir miloSchool.model). L'herbe et la neige servent
+/// au classement et à l'entrée en classe.
 
 function canvasTexture(width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void) {
 	const canvas = document.createElement("canvas");
@@ -29,65 +32,6 @@ const repeat = (texture: THREE.Texture, x: number, y: number) => {
 	texture.repeat.set(x, y);
 	return texture;
 };
-
-/** Enduit crème de la façade, à peine moucheté */
-export function plasterTexture() {
-	const texture = canvasTexture(256, 256, (ctx) => {
-		ctx.fillStyle = "#FFEBD2";
-		ctx.fillRect(0, 0, 256, 256);
-		const rand = seeded(3);
-		for (let i = 0; i < 900; i++) {
-			ctx.fillStyle = rand() > 0.5 ? "rgba(255, 255, 255, 0.35)" : "rgba(214, 160, 110, 0.12)";
-			ctx.fillRect(rand() * 256, rand() * 256, 1 + rand() * 2, 1 + rand() * 2);
-		}
-	});
-	return repeat(texture, 4, 2);
-}
-
-/** Soubassement en pierres arrondies */
-export function stoneTexture() {
-	const texture = canvasTexture(256, 64, (ctx) => {
-		ctx.fillStyle = "#B99B7E";
-		ctx.fillRect(0, 0, 256, 64);
-		const rand = seeded(11);
-		for (let row = 0; row < 2; row++) {
-			let x = row ? -20 : 0;
-			while (x < 256) {
-				const w = 34 + rand() * 26;
-				const shade = 190 + Math.round(rand() * 30);
-				ctx.fillStyle = `rgb(${shade}, ${shade - 22}, ${shade - 48})`;
-				ctx.beginPath();
-				ctx.roundRect(x + 2, row * 32 + 2, w - 4, 28, 9);
-				ctx.fill();
-				x += w;
-			}
-		}
-	});
-	return repeat(texture, 6, 1);
-}
-
-/** Tuiles de terre cuite, en rangées décalées */
-export function roofTexture() {
-	const texture = canvasTexture(256, 256, (ctx) => {
-		ctx.fillStyle = "#B8461E";
-		ctx.fillRect(0, 0, 256, 256);
-		const rand = seeded(17);
-		for (let row = 0; row < 8; row++) {
-			const y = row * 32;
-			for (let col = -1; col < 9; col++) {
-				const x = col * 32 + (row % 2 ? 16 : 0);
-				const tone = rand();
-				ctx.fillStyle = tone > 0.66 ? "#E0662F" : tone > 0.33 ? "#D45A26" : "#C9511F";
-				ctx.beginPath();
-				ctx.roundRect(x + 1, y + 1, 30, 30, [2, 2, 14, 14]);
-				ctx.fill();
-				ctx.fillStyle = "rgba(255, 210, 170, 0.25)";
-				ctx.fillRect(x + 5, y + 4, 20, 4);
-			}
-		}
-	});
-	return repeat(texture, 8, 2);
-}
 
 /** Pelouse : un vert franc, mille brins plus clairs ou plus sombres */
 export function grassTexture() {
@@ -289,55 +233,6 @@ export function wingTexture(color: string) {
 
 const SIGN_FONT = "'Luckiest Guy', 'Fredoka', system-ui, sans-serif";
 
-/** Ardoise « Classe de Milo » au-dessus de la porte, écrite à la craie */
-export function signTexture(text: string) {
-	const draw = (ctx: CanvasRenderingContext2D) => {
-		const { width, height } = ctx.canvas;
-		ctx.clearRect(0, 0, width, height);
-		ctx.fillStyle = "#2B4520";
-		ctx.fillRect(0, 0, width, height);
-		/// Traces de craie effacée
-		const rand = seeded(31);
-		for (let i = 0; i < 14; i++) {
-			ctx.strokeStyle = `rgba(255, 255, 255, ${0.03 + rand() * 0.04})`;
-			ctx.lineWidth = 10 + rand() * 18;
-			ctx.beginPath();
-			const y = rand() * height;
-			ctx.moveTo(rand() * 60, y);
-			ctx.quadraticCurveTo(width / 2, y + (rand() - 0.5) * 40, width - rand() * 60, y + (rand() - 0.5) * 30);
-			ctx.stroke();
-		}
-		ctx.fillStyle = "#FFFDF2";
-		ctx.textAlign = "center";
-		ctx.textBaseline = "middle";
-		ctx.font = `64px ${SIGN_FONT}`;
-		ctx.shadowColor = "rgba(255, 255, 255, 0.35)";
-		ctx.shadowBlur = 6;
-		ctx.fillText(text, width / 2, height / 2 + 4);
-		ctx.shadowBlur = 0;
-		/// Petit soulignement orange
-		ctx.strokeStyle = "#FF8A4C";
-		ctx.lineWidth = 5;
-		ctx.lineCap = "round";
-		ctx.beginPath();
-		ctx.moveTo(width * 0.3, height - 22);
-		ctx.quadraticCurveTo(width * 0.5, height - 14, width * 0.7, height - 22);
-		ctx.stroke();
-	};
-	const texture = canvasTexture(640, 150, draw);
-	/// La police d'affichage arrive parfois après le premier dessin : on
-	/// redessine l'ardoise dès qu'elle est prête
-	if (typeof document !== "undefined" && document.fonts) {
-		void document.fonts.load(`64px ${SIGN_FONT}`).then(() => {
-			const ctx = (texture.image as HTMLCanvasElement).getContext("2d");
-			if (!ctx) return;
-			draw(ctx);
-			texture.needsUpdate = true;
-		});
-	}
-	return texture;
-}
-
 /** Redessine une texture dès que la police d'affichage est chargée */
 function redrawWhenFontReady(texture: THREE.CanvasTexture, draw: (ctx: CanvasRenderingContext2D) => void) {
 	if (typeof document === "undefined" || !document.fonts) return;
@@ -354,71 +249,59 @@ export interface MissionsBoardState {
 	total: number;
 }
 
+/// Marge autour de la pastille : la place de son ombre
+const PILL = { width: 640, height: 288, x: 28, y: 22, right: 28, bottom: 38 };
+/** Part de l'image occupée par la pastille elle-même (largeur, hauteur) */
+export const PILL_FACE = {
+	x: (PILL.width - PILL.x - PILL.right) / PILL.width,
+	y: (PILL.height - PILL.y - PILL.bottom) / PILL.height,
+};
+
 /**
- * Panneau de bois « Missions » : titre, compteur fait / total, étoiles.
- * `update` le redessine quand les missions avancent.
+ * Compteur « fait / total » de la pancarte dessinée dans Blender : une pastille
+ * bombée et son ombre sur la planche, seule partie du panneau que le site écrit.
  */
-export function missionsBoardTexture(initial: MissionsBoardState) {
+export function missionsPillTexture(initial: MissionsBoardState) {
 	let state = initial;
+	const w = PILL.width - PILL.x - PILL.right;
+	const h = PILL.height - PILL.y - PILL.bottom;
 	const draw = (ctx: CanvasRenderingContext2D) => {
-		const { width, height } = ctx.canvas;
 		const allDone = state.total > 0 && state.done >= state.total;
-		/// Planches de bois
-		ctx.fillStyle = "#D98E4F";
-		ctx.fillRect(0, 0, width, height);
-		const rand = seeded(53);
-		for (let row = 0; row < 3; row++) {
-			const y = (row * height) / 3;
-			ctx.fillStyle = row % 2 ? "#D38548" : "#DE9656";
-			ctx.fillRect(0, y + 2, width, height / 3 - 4);
-			for (let i = 0; i < 9; i++) {
-				ctx.strokeStyle = rand() > 0.5 ? "rgba(120, 55, 20, 0.18)" : "rgba(255, 220, 170, 0.18)";
-				ctx.lineWidth = 1 + rand() * 2;
-				ctx.beginPath();
-				const ly = y + 8 + rand() * (height / 3 - 16);
-				ctx.moveTo(0, ly);
-				ctx.quadraticCurveTo(width / 2, ly + (rand() - 0.5) * 10, width, ly + (rand() - 0.5) * 6);
-				ctx.stroke();
-			}
-			ctx.fillStyle = "rgba(90, 40, 12, 0.35)";
-			ctx.fillRect(0, y, width, 3);
-		}
-		/// Clous
-		ctx.fillStyle = "#6B3A1A";
-		for (const [x, y] of [
-			[22, 22],
-			[width - 22, 22],
-			[22, height - 22],
-			[width - 22, height - 22],
-		]) {
+		const pill = (dy: number) => {
 			ctx.beginPath();
-			ctx.arc(x, y, 6, 0, Math.PI * 2);
+			ctx.roundRect(PILL.x, PILL.y + dy, w, h, h / 2);
 			ctx.fill();
-		}
+		};
+		ctx.clearRect(0, 0, PILL.width, PILL.height);
+		/// Ombre sur la planche, tranche, puis face bombée
+		ctx.save();
+		ctx.shadowColor = "rgba(60, 20, 5, 0.6)";
+		ctx.shadowBlur = 16;
+		ctx.shadowOffsetX = 6;
+		ctx.shadowOffsetY = 14;
+		pill(0);
+		ctx.restore();
+		ctx.fillStyle = allDone ? "#2F7A3A" : "#B4311C";
+		pill(8);
+		const face = ctx.createLinearGradient(0, PILL.y, 0, PILL.y + h);
+		const [light, main, low] = allDone ? ["#7CCB6B", "#55AE50", "#479A45"] : ["#F5745A", "#EC5138", "#DC432C"];
+		face.addColorStop(0, light);
+		face.addColorStop(0.2, main);
+		face.addColorStop(1, low);
+		ctx.fillStyle = face;
+		pill(0);
+
+		const label = allDone ? "Bravo !" : `${state.done} / ${state.total}`;
+		ctx.font = `${allDone ? 118 : 160}px ${SIGN_FONT}`;
 		ctx.textAlign = "center";
 		ctx.textBaseline = "middle";
-		/// Titre gravé
-		ctx.font = `62px ${SIGN_FONT}`;
-		ctx.fillStyle = "rgba(90, 35, 8, 0.55)";
-		ctx.fillText("MISSIONS", width / 2 + 2, 76 + 3);
-		ctx.fillStyle = "#FFF7EC";
-		ctx.fillText("MISSIONS", width / 2, 76);
-		/// Compteur dans une pastille
-		const label = allDone ? "Bravo !" : `${state.done} / ${state.total}`;
-		ctx.fillStyle = allDone ? "#4FA34A" : "#FF541D";
-		ctx.beginPath();
-		ctx.roundRect(width / 2 - 150, 128, 300, 104, 52);
-		ctx.fill();
-		ctx.fillStyle = "rgba(0, 0, 0, 0.18)";
-		ctx.fillRect(width / 2 - 120, 222, 240, 6);
-		ctx.font = `72px ${SIGN_FONT}`;
-		ctx.fillStyle = "#FFFFFF";
-		ctx.fillText(label, width / 2, 184);
-		ctx.font = `30px ${SIGN_FONT}`;
-		ctx.fillStyle = "#5E2E12";
-		ctx.fillText("du jour", width / 2, 272);
+		const [x, y] = [PILL.width / 2, PILL.y + h / 2 + 12];
+		ctx.fillStyle = "rgba(90, 20, 5, 0.45)";
+		ctx.fillText(label, x + 4, y + 9);
+		ctx.fillStyle = "#FFFDF6";
+		ctx.fillText(label, x, y);
 	};
-	const texture = canvasTexture(512, 320, draw);
+	const texture = canvasTexture(PILL.width, PILL.height, draw);
 	redrawWhenFontReady(texture, draw);
 	return {
 		texture,
@@ -491,44 +374,30 @@ export function letterTexture() {
 	});
 }
 
-/** Flanc de la boîte aux lettres : enveloppe blanche peinte sur l'orange */
-export function mailboxSideTexture() {
-	return canvasTexture(256, 128, (ctx) => {
-		ctx.fillStyle = "#E8492A";
-		ctx.fillRect(0, 0, 256, 128);
-		ctx.fillStyle = "#FFF7EC";
-		ctx.beginPath();
-		ctx.roundRect(88, 34, 80, 54, 6);
-		ctx.fill();
-		ctx.strokeStyle = "#E8492A";
-		ctx.lineWidth = 5;
-		ctx.beginPath();
-		ctx.moveTo(92, 40);
-		ctx.lineTo(128, 66);
-		ctx.lineTo(164, 40);
-		ctx.stroke();
+/** Plancher de la classe vu par la porte : des lattes, claires au seuil, et de la
+ *  couleur de l'image de la salle au fond, où elles la rejoignent (en haut) */
+export function classroomFloorTexture() {
+	return canvasTexture(256, 256, (ctx) => {
+		const depth = ctx.createLinearGradient(0, 0, 0, 256);
+		depth.addColorStop(0, "#5E2F08");
+		depth.addColorStop(0.45, "#7A4316");
+		depth.addColorStop(1, "#A5692F");
+		ctx.fillStyle = depth;
+		ctx.fillRect(0, 0, 256, 256);
+		const rand = seeded(17);
+		for (let x = 0; x < 256; x += 32) {
+			ctx.fillStyle = rand() > 0.5 ? "rgba(255, 190, 110, 0.10)" : "rgba(40, 14, 0, 0.12)";
+			ctx.fillRect(x, 0, 32, 256);
+			ctx.fillStyle = "rgba(45, 16, 0, 0.55)";
+			ctx.fillRect(x, 0, 2, 256);
+			ctx.fillRect(x, 40 + rand() * 170, 32, 2);
+		}
 	});
 }
 
-/** Courant de la rivière : traînées claires et reflets, à faire défiler (répété en V) */
-export function riverFlowTexture() {
-	const texture = canvasTexture(128, 256, (ctx) => {
-		ctx.fillStyle = "#DCEFF8";
-		ctx.fillRect(0, 0, 128, 256);
-		const rand = seeded(61);
-		for (let i = 0; i < 46; i++) {
-			const x = 8 + rand() * 112;
-			const y = rand() * 256;
-			const len = 14 + rand() * 34;
-			ctx.strokeStyle = `rgba(255, 255, 255, ${0.55 + rand() * 0.45})`;
-			ctx.lineWidth = 1.5 + rand() * 2.5;
-			ctx.lineCap = "round";
-			ctx.beginPath();
-			ctx.moveTo(x, y);
-			ctx.quadraticCurveTo(x + (rand() - 0.5) * 8, y + len / 2, x + (rand() - 0.5) * 6, y + len);
-			ctx.stroke();
-		}
-	});
-	texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-	return texture;
+/** Textures créées une fois par instance de la scène, libérées au démontage */
+export function useOwnedTextures<T extends Record<string, THREE.Texture>>(create: () => T): T {
+	const [textures] = useState(create);
+	useEffect(() => () => Object.values(textures).forEach((texture) => texture.dispose()), [textures]);
+	return textures;
 }

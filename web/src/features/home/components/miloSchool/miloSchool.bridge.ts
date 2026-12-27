@@ -86,9 +86,15 @@ export const createMiloSchoolBridge = (): MiloSchoolBridge => ({
 	onExitDone: null,
 });
 
+/// Où est Milo (sa scène l'écrit à chaque image) : l'herbe autour de lui passe
+/// dans son ombre
+export const miloOnGround = { x: 0, y: 0, z: 0 };
+
 /// La scène 3D de l'accueil survit à la navigation (voir MiloSchoolCanvas) :
-/// une fois Milo et l'école affichés, un retour sur l'accueil est immédiat
-export const schoolScene = { ready: false };
+/// une fois Milo et l'école affichés, un retour sur l'accueil est immédiat.
+/// `failed` : un de ses fichiers n'a pas pu être téléchargé, l'accueil s'en passe
+/// jusqu'au prochain rechargement de la page
+export const schoolScene = { ready: false, failed: false };
 
 /// En quittant l'accueil, tout repart hors champ pour une dernière image (voir
 /// miloSchool.arrival) : la toile la garde affichée et la montre au retour, le

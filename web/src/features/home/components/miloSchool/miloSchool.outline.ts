@@ -131,7 +131,10 @@ function createHull(mesh: THREE.Mesh, material: THREE.Material) {
 		skinned.boundingSphere = source.boundingSphere;
 		hull = skinned;
 	} else {
-		hull = new THREE.Mesh(smoothGeometry(mesh.geometry), material);
+		/// (l'école de Blender ne garde que ses faces visibles : elle fournit à
+		/// part la forme entière, dos compris, dont la coque a besoin)
+		const whole = mesh.userData.outlineGeometry as THREE.BufferGeometry | undefined;
+		hull = new THREE.Mesh(smoothGeometry(whole ?? mesh.geometry), material);
 	}
 	hull.frustumCulled = mesh.frustumCulled;
 	hull.userData.outlineHull = true;

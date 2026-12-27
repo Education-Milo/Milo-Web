@@ -833,12 +833,24 @@
 	}
 }
 
+/* Petit écran : le panneau et la lettre tiennent dans la page (la grille
+   gardait les 560 px du panneau, et leurs marges s'ajoutaient à 100 %) */
+@media (max-width: 700px) {
+	.pancarte-layer {
+		grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+	}
+	.pancarte-frame,
+	.courrier-sheet {
+		box-sizing: border-box;
+	}
+}
+
 @media (max-width: 560px) {
 	.pancarte-layer {
 		padding: 16px 10px;
 	}
 	.pancarte-frame {
-		padding: 18px 14px 18px;
+		padding: 24px 14px 18px;
 		border-width: 8px;
 		border-radius: 18px;
 	}

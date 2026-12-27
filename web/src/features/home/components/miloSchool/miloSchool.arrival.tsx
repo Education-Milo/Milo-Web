@@ -137,7 +137,10 @@ export const Arrive: React.FC<ArriveProps> = ({ bridge, timing, sway, onLand, ch
 		const t = parked ? 0 : THREE.MathUtils.clamp((bridge.arrival - delay) / duration, 0, 1);
 		const x = r.distance * (1 - easeOutBack(t, overshoot));
 		const dt = frameStep(delta);
-		if (sway && dt > 0 && !parked) {
+		/// Mouvements réduits : il passe d'un coup du départ à sa place, sans se
+		/// balancer (la scène ne se redessine plus ensuite, il resterait penché)
+		const atOnce = t >= 1 && r.x === r.distance;
+		if (sway && dt > 0 && !parked && !atOnce) {
 			/// Vers la gauche (vitesse négative) le haut traîne à droite ; en
 			/// freinant, il part en avant
 			const velocity = (x - r.x) / dt;

@@ -3,7 +3,6 @@ import { useNavigate } from "react-router-dom";
 import { useReducedMotion } from "framer-motion";
 import { Mail, MessageCircle, Target } from "lucide-react";
 import { ROUTES } from "@shared/constants/routes";
-import { nightMixAt } from "@features/milo-scene/hooks/useDayNight";
 import {
 	ENTRY_MS,
 	EXIT_MS,
@@ -27,7 +26,7 @@ import {
 	type MiloSchoolContext,
 } from "@features/home/utils/miloSchool.talk";
 import MiloSchoolScene3D from "@features/home/components/miloSchool/MiloSchoolScene3D.component";
-import { homeSeasonLook } from "@features/home/utils/homeTheme";
+import { homeSeasonLook, resolveHomeNight } from "@features/home/utils/homeTheme";
 import "@features/home/styles/MiloSchool.css";
 import { versioned } from "@shared/utils/assetVersion";
 import { isWebGLAvailable } from "@shared/utils/webgl";
@@ -139,12 +138,13 @@ const MiloSchoolCard: React.FC<MiloSchoolCardProps> = ({
 	const cardRef = useRef<HTMLElement>(null);
 
 	/// Retour sur l'accueil : la scène 3D est restée prête, elle s'affiche aussitôt
-	// Sans WebGL la scène ne se signalera jamais prête : l'accueil s'affiche tout de suite
-	const [webgl] = useState(() => isWebGLAvailable());
+	// Sans WebGL (ou si un fichier de l'école n'arrive pas), la scène ne se signalera
+	// jamais prête : l'accueil s'affiche tout de suite, avec ses boutons
+	const [webgl, setWebgl] = useState(() => isWebGLAvailable() && !schoolScene.failed);
 	const [loaded, setLoaded] = useState(() => schoolScene.ready || !webgl);
 	const [visible, setVisible] = useState(true);
 	const [wide, setWide] = useState(true);
-	const [night, setNight] = useState(() => nightMixAt(new Date()));
+	const [night, setNight] = useState(() => resolveHomeNight());
 
 	const [mode, setMode] = useState<Mode>(comingBack ? "exit" : "idle");
 	const [line, setLine] = useState(() => (comingBack ? BACK_LINE : greetingLine(context)));
@@ -193,7 +193,7 @@ const MiloSchoolCard: React.FC<MiloSchoolCardProps> = ({
 	}, [bridge]);
 
 	useEffect(() => {
-		const id = window.setInterval(() => setNight(nightMixAt(new Date())), 5 * 60_000);
+		const id = window.setInterval(() => setNight(resolveHomeNight()), 5 * 60_000);
 		return () => window.clearInterval(id);
 	}, []);
 
@@ -386,6 +386,10 @@ const MiloSchoolCard: React.FC<MiloSchoolCardProps> = ({
 	}, [bridge, hoverDoor, enterClassroom, poke, onOpenMissions, onOpenNews]);
 
 	const handleReady = useCallback(() => setLoaded(true), []);
+	const handleFailed = useCallback(() => {
+		setWebgl(false);
+		setLoaded(true);
+	}, []);
 
 	const entering = mode === "enter";
 	const exiting = mode === "exit";
@@ -413,7 +417,7 @@ const MiloSchoolCard: React.FC<MiloSchoolCardProps> = ({
 		>
 			<div className="ecl-stage" aria-hidden="true">
 				{/* Affiche dans la charte, le temps que la 3D charge (et à sa place
-				    quand WebGL est indisponible) : crème à pois, soleil feu, Milo */}
+				    quand elle est indisponible) : crème à pois, soleil feu, Milo */}
 				<div className="ecl-placeholder">
 					<span className="ecl-placeholder-sun" />
 					<img src={versioned("/landing/milo/milo-adopt.webp")} alt="" className="ecl-placeholder-milo" draggable={false} />
@@ -433,6 +437,7 @@ const MiloSchoolCard: React.FC<MiloSchoolCardProps> = ({
 					missions={missions}
 					unreadNews={unreadNews}
 					onReady={handleReady}
+					onFailed={handleFailed}
 				/>
 			</div>
 

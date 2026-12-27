@@ -1340,6 +1340,12 @@ h1.mm-title {
 	.mm-head__actions .mm-btn { flex: 1; padding: 0 1rem; }
 }
 
+/* Téléphone : le titre est un seul mot, il ne peut pas passer à la ligne.
+   Sa taille suit la largeur de la page pour qu'il tienne entre les marges. */
+@media (max-width: 600px) {
+	h1.mm-title { font-size: min(2.8rem, 9.8cqw); }
+}
+
 /* Téléphone : en-tête resserré, cases de la tenue en tuiles sur trois
    colonnes pour garder Milo à portée de vue pendant qu'on l'habille */
 @container mm (max-width: 520px) {
@@ -1361,7 +1367,7 @@ h1.mm-title {
 	.mm-wallet__amount, .mm-stat__value { font-size: 1.15rem; }
 	.mm-wallet__unit, .mm-stat__unit { font-size: 1rem; }
 
-	.mm-slots { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 10px; }
+	.mm-slots { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; }
 	.mm-slot {
 		flex-direction: column;
 		justify-content: flex-start;
@@ -1374,8 +1380,15 @@ h1.mm-title {
 	}
 	.mm-slot__visual { width: 52px; height: 52px; border-radius: 16px; }
 	.mm-slot__plus, .mm-slot__lock { width: 22px; height: 22px; right: -7px; bottom: -5px; }
-	.mm-slot__text { justify-items: center; width: 100%; line-height: 1.15; }
-	.mm-slot__type { max-width: 100%; font-size: 0.875rem; }
+	.mm-slot__text { grid-template-columns: minmax(0, 1fr); justify-items: center; width: 100%; line-height: 1.15; }
+	/* Le titre se lit en entier : « Cravates & nœuds » passe à la ligne, et la taille
+	   suit la largeur pour que « Moustaches » tienne dans la case */
+	.mm-slot__type {
+		font-size: min(0.875rem, 4.65cqw);
+		white-space: normal;
+		text-wrap: balance;
+		overflow: visible;
+	}
 	/* Le nom peut tenir sur deux lignes : « Casque Gamer », « Nœud Papillon » */
 	.mm-slot__name {
 		max-width: 100%;
