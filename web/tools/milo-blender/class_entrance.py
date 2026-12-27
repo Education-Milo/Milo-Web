@@ -225,8 +225,10 @@ def exporter(chemin):
         A.ad.nla_tracks.remove(t)
     A.ad.action = bpy.data.actions[NOM]
     A.ad.action_slot = bpy.data.actions[NOM].slots[0]
+    # (on garde ce sur quoi le rig s'appuie : les sourcils glissent sur « WGT-visage_guide »)
+    appuis = {c.target for pb in A.rig.pose.bones for c in pb.constraints if getattr(c, "target", None)}
     for o in list(bpy.data.objects):
-        if o is not A.rig:
+        if o is not A.rig and o not in appuis:
             bpy.data.objects.remove(o)
     A.rig.hide_set(False)
     A.rig.select_set(True)

@@ -6,7 +6,7 @@
 //
 // Ne garde que les pistes des os présents dans le modèle du site (three.js relie
 // une piste à son os par le nom), sans celles qui restent à la pose de repos ni
-// celles des objets d'autres animations (cadeau, livre, trophée), puis compresse
+// celles des objets d'autres animations (cadeau, livre, trophée, feuilles), puis compresse
 // comme optimize.mjs (meshopt).
 import fs from "node:fs";
 import { NodeIO, PropertyType } from "@gltf-transform/core";
@@ -23,7 +23,7 @@ if (!input || !model || !output) {
 /// Écart maximal (par composante) pour qu'une piste soit jugée égale au repos
 const REST_TOLERANCE = 1e-5;
 /// Os des objets que Milo sort dans ses émotes
-const PROPS = /^(cadeau|livre|trophee)_/;
+const PROPS = /^(cadeau|livre|trophee|feuille)_/;
 
 await MeshoptEncoder.ready;
 await MeshoptDecoder.ready;

@@ -77,12 +77,54 @@ function smoothGeometry(source: THREE.BufferGeometry) {
 	return merged;
 }
 
+/// Os du bord et de l'intérieur de la bouche de Milo
+const MOUTH_BONES = /^DEF-(levre|coin|dents|langue|machoire)/;
+/// Corps de Milo sans sa bouche, gardé avec sa forme d'origine
+const mouthlessGeometries = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+
+/** Milo sans les triangles de sa bouche : l'intérieur du museau est tourné vers
+ *  lui-même, la coque (faces arrière) le remplirait de blanc. Les sommets
+ *  restent ceux du maillage, seule la liste des triangles est refaite. */
+function withoutMouth({ geometry, skeleton }: THREE.SkinnedMesh) {
+	const known = mouthlessGeometries.get(geometry);
+	if (known) return known;
+	const { index } = geometry;
+	const joints = geometry.getAttribute("skinIndex");
+	const weights = geometry.getAttribute("skinWeight");
+	const isMouthBone = skeleton.bones.map((bone) => MOUTH_BONES.test(bone.name));
+	const kept: number[] = [];
+	if (index && isMouthBone.includes(true)) {
+		/// Sommets tenus surtout par les os de la bouche
+		const inMouth = new Uint8Array(joints.count);
+		for (let vertex = 0; vertex < joints.count; vertex++) {
+			let weight = 0;
+			for (let i = 0; i < joints.itemSize; i++) {
+				if (isMouthBone[joints.getComponent(vertex, i)]) weight += weights.getComponent(vertex, i);
+			}
+			inMouth[vertex] = weight > 0.5 ? 1 : 0;
+		}
+		for (let i = 0; i < index.count; i += 3) {
+			const [a, b, c] = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+			if (!inMouth[a] || !inMouth[b] || !inMouth[c]) kept.push(a, b, c);
+		}
+	}
+	/// (un vêtement n'a pas de bouche : il garde sa forme)
+	let mouthless = geometry;
+	if (index && kept.length > 0 && kept.length < index.count) {
+		mouthless = new THREE.BufferGeometry();
+		for (const [name, attribute] of Object.entries(geometry.attributes)) mouthless.setAttribute(name, attribute);
+		mouthless.setIndex(kept);
+	}
+	mouthlessGeometries.set(geometry, mouthless);
+	return mouthless;
+}
+
 function createHull(mesh: THREE.Mesh, material: THREE.Material) {
 	let hull: THREE.Mesh;
 	if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) {
-		/// Milo : même géométrie (normales déjà lisses), même squelette
+		/// Milo : mêmes sommets (normales déjà lisses), même squelette
 		const source = mesh as THREE.SkinnedMesh;
-		const skinned = new THREE.SkinnedMesh(source.geometry, material);
+		const skinned = new THREE.SkinnedMesh(withoutMouth(source), material);
 		skinned.bindMode = source.bindMode;
 		skinned.bind(source.skeleton, source.bindMatrix);
 		/// (déjà mesurée pour le maillage : la recalculer parcourt tous ses sommets)
