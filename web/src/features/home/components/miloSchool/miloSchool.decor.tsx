@@ -79,7 +79,7 @@ export const Sky: React.FC<{ night: number; animate: boolean; disc: readonly [nu
 				/>
 			</mesh>
 			{/* Soleil le jour, croissant de lune la nuit, au-dessus du toit */}
-			<sprite position={[disc[0], disc[1], -11.5]} scale={[3.2, 3.2, 1]} renderOrder={-5}>
+			<sprite position={[disc[0], disc[1], -11.5]} scale={[2.8, 2.8, 1]} renderOrder={-5}>
 				<spriteMaterial
 					map={t.glow}
 					color={night > 0.5 ? "#C9D4FF" : "#FFF0B0"}
@@ -90,10 +90,10 @@ export const Sky: React.FC<{ night: number; animate: boolean; disc: readonly [nu
 				/>
 			</sprite>
 			<mesh visible={weights.night < 1} position={[disc[0], disc[1], -11.4]} renderOrder={-4}>
-				<circleGeometry args={[0.55, 32]} />
+				<circleGeometry args={[0.48, 32]} />
 				<meshBasicMaterial color="#FFE27A" transparent opacity={1 - weights.night} depthWrite={false} toneMapped={false} />
 			</mesh>
-			<sprite visible={dark} position={[disc[0], disc[1], -11.35]} scale={[1.5, 1.5, 1]} renderOrder={-3}>
+			<sprite visible={dark} position={[disc[0], disc[1], -11.35]} scale={[1.31, 1.31, 1]} renderOrder={-3}>
 				<spriteMaterial map={t.moon} transparent opacity={weights.night} depthWrite={false} toneMapped={false} />
 			</sprite>
 			<mesh position={[0.75, 7.6, -11.2]} renderOrder={-2}>

@@ -40,6 +40,8 @@ export interface HomeSeasonLook {
 	wildlife: boolean;
 	/** Phrases de saison ajoutées à ce que Milo dit dans sa bulle */
 	lines: string[];
+	/** Celle où il montre son bonhomme de neige (absent des fenêtres étroites) */
+	snowmanLine?: string;
 }
 
 export const HOME_SEASONS: Record<HomeSeason, HomeSeasonLook> = {
@@ -59,9 +61,9 @@ export const HOME_SEASONS: Record<HomeSeason, HomeSeasonLook> = {
 		wildlife: false,
 		lines: [
 			"Il neige ! ❄️ Parfait pour réviser bien au chaud.",
-			"Tu as vu mon bonhomme de neige ? ⛄ Je l'ai fait ce matin !",
 			"Bientôt Noël 🎄 On boucle quelques missions avant les vacances ?",
 		],
+		snowmanLine: "Tu as vu mon bonhomme de neige ? ⛄ Je l'ai fait ce matin !",
 	},
 };
 
@@ -105,3 +107,9 @@ export function resolveHomeNight(date = new Date()): number {
 
 /** Réglages de la saison affichée */
 export const homeSeasonLook = (date = new Date()) => HOME_SEASONS[resolveHomeSeason(date)];
+
+/** Phrases de la saison. `narrow` : fenêtre étroite, sans bonhomme de neige */
+export function homeSeasonLines({ narrow }: { narrow: boolean }) {
+	const { lines, snowmanLine } = homeSeasonLook();
+	return snowmanLine && !narrow ? [...lines, snowmanLine] : lines;
+}

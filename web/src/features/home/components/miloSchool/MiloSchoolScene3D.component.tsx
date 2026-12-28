@@ -1,5 +1,5 @@
-import React, { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { useFrame, useThree } from "@react-three/fiber";
+import React, { Suspense, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { advance, useFrame, useThree, type RootState } from "@react-three/fiber";
 import { useAnimations, useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import { useEquippedMeshNames } from "@features/cosmetics/hooks/useEquippedMeshNames";
@@ -15,17 +15,24 @@ import {
 	updateAngelCircleGlow,
 } from "@features/my-milo/utils/miloModel";
 import { useMiloGaze } from "@features/landing/hooks/useMiloGaze";
+import { drawablesIn, warmUp } from "@shared/utils/sceneWarmup";
 import { useHoverOutline } from "@features/home/components/miloSchool/miloSchool.outline";
 import MiloSchoolYard from "@features/home/components/miloSchool/MiloSchoolYard.component";
 import { SUN_DIRECTION, preloadSchool } from "@features/home/components/miloSchool/miloSchool.model";
-import { SCHOOL, groundHeight, groundUnder } from "@features/home/components/miloSchool/miloSchool.plan";
+import {
+	NARROW_ASPECT,
+	SCHOOL,
+	boardSpot,
+	groundHeight,
+	groundUnder,
+	standingPlace,
+	type BoardSpot,
+} from "@features/home/components/miloSchool/miloSchool.plan";
 import { homeSeasonLook, resolveHomeNight, resolveHomeSeason, type HomeSeasonLook } from "@features/home/utils/homeTheme";
 import MiloSchoolCanvas from "@features/home/components/miloSchool/MiloSchoolCanvas.component";
 import { ARRIVAL, ArrivalClock, Arrive } from "@features/home/components/miloSchool/miloSchool.arrival";
 import { MiloFootsteps } from "@features/home/components/miloSchool/miloSchool.footsteps";
 import {
-	ENTRY_MS,
-	EXIT_MS,
 	frameStep,
 	miloOnGround,
 	parkArrivals,
@@ -48,27 +55,25 @@ useGLTF.preload(MILO_MODEL_PATH);
 preloadSchool(resolveHomeSeason(), resolveHomeNight());
 
 const FIT_HEIGHT = 1.85;
-/// Milo, sur la pelouse, à gauche de la porte
-const MILO_SPOT = new THREE.Vector3(-0.78, 0, 1.45);
-/// En arrivant, il se balance autour de ses pieds
-const MILO_SWAY = [MILO_SPOT.x, MILO_SPOT.z] as const;
+/// Milo se tient sur la pelouse, à gauche de la porte, aussi près de nous que la
+/// page le permet : ses pieds restent dans le cadre. `MILO_TOES` : de combien
+/// ils dépassent devant lui
+const MILO_TOES = 0.27;
 /// Cadrage (unités monde, mesurées dans le plan de la façade z = 0) : du bas du
 /// toit aux pieds de Milo (plus près de la caméra, ils tombent sous le sol de la façade)
-const FRAME_TOP = SCHOOL.frame.top;
-const FRAME_BOTTOM = -0.52;
-/// Écran large : de la bulle de Milo (à gauche) à la boîte aux lettres
-/// (à droite), toujours dans le cadre
-/// (marge à gauche : un peu d'air et la rivière entre le menu et la maison)
-const WIDE_FRAME = { left: -4.1, right: 5.5 };
+const FRAME_BOTTOM = -0.94;
+/// Écran large : au plus près, de la bulle de Milo (à gauche) à la boîte aux
+/// lettres (à droite), toujours dans le cadre
+const WIDE_FRAME = { left: -3.35, right: 5.15 };
 /// Écran très large : on n'élargit pas au-delà, la pelouse s'arrête là
 const MAX_FRAME_WIDTH = 13;
-/// Écran étroit : Milo et la porte ; la pancarte et la boîte aux lettres
-/// passent alors en boutons dans l'interface
-const NARROW_CENTER_X = 0.2;
-const MIN_FRAME_WIDTH_NARROW = 4.3;
-/// Écran presque carré (tablette) : un peu plus large, la pancarte entière
-const SQUARE_CENTER_X = 0.9;
-const MIN_FRAME_WIDTH_SQUARE = 7.2;
+/// Écran étroit : Milo, la porte et la pancarte, qui s'en est rapprochée (voir
+/// boardNarrow) ; la boîte aux lettres passe en bouton dans l'interface
+const NARROW_CENTER_X = 0.45;
+const MIN_FRAME_WIDTH_NARROW = 4.7;
+/// Écran presque carré (tablette) : un peu plus large, la pancarte à sa place
+const SQUARE_CENTER_X = 1.05;
+const MIN_FRAME_WIDTH_SQUARE = 6.3;
 const CAMERA_DISTANCE = 8.5;
 /// La caméra est un peu plus haute que le centre du cadre : on voit le toit
 const CAMERA_LIFT = 0.55;
@@ -84,7 +89,10 @@ const SPARE_ABOVE_NARROW = SCHOOL.frame.spareAboveNarrow;
 const SPARE_ABOVE_WIDE = SCHOOL.frame.spareAboveWide;
 const CROSSFADE = 0.3;
 const POINT_FADE = 0.45;
-/// Bulle : à gauche de la tête (carte large) ou au-dessus (carte étroite)
+/// Bulle : à gauche de la tête s'il y a la place, sinon au-dessus. `BUBBLE_ROOM` :
+/// ce qu'il lui faut à gauche de Milo, en pixels (sa largeur et sa marge, à
+/// quelques pixels près, cf. .ecl-bubble)
+const BUBBLE_ROOM = 248;
 const BUBBLE_SIDE_OFFSET = new THREE.Vector3(-0.32, 0.38, 0);
 const BUBBLE_ABOVE_OFFSET = new THREE.Vector3(0, 0.82, 0);
 /// Entrée en classe : le rideau en cercle se referme sur la tête de Milo (son
@@ -110,7 +118,7 @@ const MAIL_DIR = new THREE.Vector3();
 /// Entrée en classe : la caméra s'approche peu à peu de la porte, derrière
 /// Milo, jusqu'à s'y engouffrer quand le rideau en cercle se ferme (même
 /// durée que la marche, plus un instant : la page change à ce moment-là)
-const DOOR_SECONDS = (ENTRY_MS + 200) / 1000;
+const DOOR_EXTRA_MS = 200;
 const DOOR_FOV = 26;
 /// Face à la porte, assez près pour que l'embrasure remplisse presque l'écran
 const DOOR_TARGET = new THREE.Vector3(SCHOOL.door.x, SCHOOL.door.height * 0.5, 0);
@@ -122,15 +130,22 @@ const doorEase = (x: number) => x * x * (2.2 - 1.2 * x);
  * Pose de la caméra devant ce qu'on regarde de près : face à la pancarte
  * (assez près pour la lire), ou un peu devant la boîte aux lettres.
  */
-function focusPose(focus: MiloSchoolFocus, aspect: number, basePos: THREE.Vector3, pos: THREE.Vector3, target: THREE.Vector3) {
+function focusPose(
+	focus: MiloSchoolFocus,
+	board: BoardSpot,
+	aspect: number,
+	basePos: THREE.Vector3,
+	pos: THREE.Vector3,
+	target: THREE.Vector3,
+) {
 	const halfTan = Math.tan(THREE.MathUtils.degToRad(FOCUS_FOV / 2));
 	if (focus === "missions") {
-		const { x, z, yaw } = SCHOOL.board;
-		target.set(x, 1.08, z);
+		const { x, z, yaw, scale } = board;
+		target.set(x, 1.08 * scale, z);
 		/// La pancarte occupe une bonne part de la largeur, sans déborder en hauteur
 		const fill = aspect < 1 ? 0.9 : 0.6;
-		const distance = Math.max(1.1 / fill / 2 / (halfTan * aspect), 1.0 / 0.82 / 2 / halfTan);
-		pos.set(x + Math.sin(yaw) * distance, 1.18, z + Math.cos(yaw) * distance);
+		const distance = scale * Math.max(1.1 / fill / 2 / (halfTan * aspect), 1.0 / 0.82 / 2 / halfTan);
+		pos.set(x + Math.sin(yaw) * distance, 1.18 * scale, z + Math.cos(yaw) * distance);
 		return;
 	}
 	const { x, y, z, yaw } = SCHOOL.mailbox;
@@ -204,6 +219,7 @@ const CameraRig: React.FC<{ bridge: MiloSchoolBridge; reducedMotion: boolean }> 
 			mailKey: "",
 			mailRoot: null as HTMLElement | null,
 			zoomed: false,
+			bubbleAbove: false,
 		}),
 		[],
 	);
@@ -244,17 +260,19 @@ const CameraRig: React.FC<{ bridge: MiloSchoolBridge; reducedMotion: boolean }> 
 		const reserved = THREE.MathUtils.clamp(bridge.bottomPx, 0, height * 0.4);
 		const visibleShare = (height - reserved) / height;
 		const aspect = frameWidth / height;
+		const narrow = aspect < NARROW_ASPECT;
 		const centerX = bridge.wide
 			? (WIDE_FRAME.left + WIDE_FRAME.right) / 2
-			: aspect < 1
+			: narrow
 				? NARROW_CENTER_X
 				: SQUARE_CENTER_X;
 		const minWidth = bridge.wide
 			? WIDE_FRAME.right - WIDE_FRAME.left
-			: aspect < 1
+			: narrow
 				? MIN_FRAME_WIDTH_NARROW
 				: MIN_FRAME_WIDTH_SQUARE;
-		const content = FRAME_TOP - FRAME_BOTTOM;
+		const frameTop = bridge.wide ? SCHOOL.frame.topWide : SCHOOL.frame.topNarrow;
+		const content = frameTop - FRAME_BOTTOM;
 		/// Hauteur totale du cadre (à z = 0) pour que le contenu tienne au-dessus
 		/// de la marge du bas, et assez large pour ce qui doit rester visible
 		const tall = content / visibleShare;
@@ -264,10 +282,18 @@ const CameraRig: React.FC<{ bridge: MiloSchoolBridge; reducedMotion: boolean }> 
 		const spare = frameH * visibleShare - content;
 		const spareAbove = bridge.wide ? SPARE_ABOVE_WIDE : SPARE_ABOVE_NARROW;
 		/// (s'il manque de la hauteur, on la prend en haut : Milo garde ses pieds)
-		const centerY = FRAME_TOP + (spare < 0 ? spare : spare * spareAbove) - frameH / 2;
+		const centerY = frameTop + (spare < 0 ? spare : spare * spareAbove) - frameH / 2;
 		const baseFov = THREE.MathUtils.radToDeg(2 * Math.atan(frameH / 2 / CAMERA_DISTANCE));
 		pose.basePos.set(centerX, centerY + CAMERA_LIFT, CAMERA_DISTANCE);
 		pose.baseTarget.set(centerX, centerY, 0);
+
+		/// Où le sol passe sous la marge du bas : Milo s'avance jusque-là (sa place
+		/// ne change pas pendant qu'il marche)
+		if (!bridge.entryMs || (bridge.phase !== "entering" && bridge.phase !== "exiting")) {
+			const halfHeight = frameH / 2 / CAMERA_DISTANCE;
+			const down = Math.atan(CAMERA_LIFT / CAMERA_DISTANCE) + Math.atan(halfHeight * (2 * visibleShare - 1));
+			placeMilo(bridge, CAMERA_DISTANCE - pose.basePos.y / Math.tan(down) - MILO_TOES);
+		}
 
 		/// Gros plan : la caméra glisse vers la pancarte ou la boîte aux lettres
 		if (bridge.focus) pose.last = bridge.focus;
@@ -275,7 +301,8 @@ const CameraRig: React.FC<{ bridge: MiloSchoolBridge; reducedMotion: boolean }> 
 		pose.t = THREE.MathUtils.clamp(pose.t + (bridge.focus ? step : -step), 0, 1);
 		bridge.zoom = pose.t;
 		let fov = baseFov;
-		if (pose.last) focusPose(pose.last, aspect, pose.basePos, pose.focusPos, pose.focusTarget);
+		const board = boardSpot(narrow);
+		if (pose.last) focusPose(pose.last, board, aspect, pose.basePos, pose.focusPos, pose.focusTarget);
 		if (pose.t > 0 && pose.last) {
 			const e = easeInOut(pose.t);
 			cam.position.lerpVectors(pose.basePos, pose.focusPos, e);
@@ -287,8 +314,9 @@ const CameraRig: React.FC<{ bridge: MiloSchoolBridge; reducedMotion: boolean }> 
 		}
 
 		/// Entrée en classe : de la vue d'ensemble jusque dans l'embrasure
-		pose.enter = bridge.phase === "entering" ? pose.enter + (reducedMotion ? DOOR_SECONDS : frameStep(delta)) : 0;
-		const doorE = pose.enter > 0 ? doorEase(Math.min(pose.enter / DOOR_SECONDS, 1)) : 0;
+		const doorSeconds = (bridge.entryMs + DOOR_EXTRA_MS) / 1000;
+		pose.enter = bridge.phase === "entering" ? pose.enter + (reducedMotion ? doorSeconds : frameStep(delta)) : 0;
+		const doorE = pose.enter > 0 ? doorEase(Math.min(pose.enter / doorSeconds, 1)) : 0;
 		if (doorE > 0) {
 			cam.position.lerp(DOOR_CAMERA, doorE);
 			pose.target.lerp(DOOR_TARGET, doorE);
@@ -307,7 +335,14 @@ const CameraRig: React.FC<{ bridge: MiloSchoolBridge; reducedMotion: boolean }> 
 		/// Où sera la boîte aux lettres à l'écran, une fois en gros plan
 		const root = bridge.root;
 		if (root) {
-			focusPose("mail", aspect, pose.basePos, probe.position, pose.anchor);
+			/// Milo, à sa place, dans le plan de la façade : de quoi savoir si la bulle
+			/// tient à sa gauche sans lui cacher le visage (elle change de côté avec la
+			/// fenêtre, pas quand il bouge la tête)
+			const [miloX, miloZ] = bridge.spot;
+			const nearer = CAMERA_DISTANCE / (CAMERA_DISTANCE - miloZ);
+			const bubbleEnd = (miloX + BUBBLE_SIDE_OFFSET.x - centerX) * nearer + bridge.span / 2;
+			const bubbleAbove = (bubbleEnd / bridge.span) * frameWidth < BUBBLE_ROOM;
+			focusPose("mail", board, aspect, pose.basePos, probe.position, pose.anchor);
 			probe.aspect = aspect;
 			probe.updateProjectionMatrix();
 			probe.lookAt(pose.anchor);
@@ -319,10 +354,17 @@ const CameraRig: React.FC<{ bridge: MiloSchoolBridge; reducedMotion: boolean }> 
 			/// Tant que la caméra n'est pas revenue, le titre et la bulle restent
 			/// cachés (data-zoomed, lu par la feuille de style)
 			const zoomed = pose.t > 0.02;
-			if (key !== pose.mailKey || root !== pose.mailRoot || zoomed !== pose.zoomed) {
+			if (
+				key !== pose.mailKey ||
+				root !== pose.mailRoot ||
+				zoomed !== pose.zoomed ||
+				bubbleAbove !== pose.bubbleAbove
+			) {
 				pose.mailKey = key;
 				pose.mailRoot = root;
 				pose.zoomed = zoomed;
+				pose.bubbleAbove = bubbleAbove;
+				root.dataset.bubble = bubbleAbove ? "above" : "side";
 				root.style.setProperty("--mail-x", `${mx}px`);
 				root.style.setProperty("--mail-y", `${my}px`);
 				if (zoomed) root.dataset.zoomed = "";
@@ -337,8 +379,16 @@ const CameraRig: React.FC<{ bridge: MiloSchoolBridge; reducedMotion: boolean }> 
 
 const lerpColor = (day: string, night: string, t: number) => new THREE.Color(day).lerp(new THREE.Color(night), t);
 
-/// L'ombre de Milo couvre sa place, le chemin de la porte et les marches
-const SHADOW_CENTER = new THREE.Vector3(-0.1, 0.4, 0.9);
+/// Le carré où l'ombre est calculée suit Milo et ne contient que lui (demi-côté) :
+/// quatre fois moins de points que pour toute la pelouse, à finesse égale
+const SHADOW_REACH = 1.7;
+/// Hauteur du milieu de Milo, et recul du soleil
+const SHADOW_HEIGHT = 0.9;
+const SUN_DISTANCE = 9;
+/// Lumière d'appoint, à droite le jour ; la nuit, c'est la lueur chaude braquée
+/// sur Milo dans Blender (« lueur_milo »), devant lui et un peu à gauche
+const FILL_DAY = new THREE.Vector3(6, 3, 6);
+const FILL_NIGHT = new THREE.Vector3(-2.2, 6.6, 6.8);
 
 /**
  * Lumières de Milo : le décor porte déjà la sienne, calculée dans Blender.
@@ -353,39 +403,40 @@ const Lights: React.FC<{ night: number; snowy: boolean }> = ({ night, snowy }) =
 		[night, snowy],
 	);
 	const sunColor = useMemo(() => lerpColor("#FFF1D6", "#A8BEFF", night), [night]);
-	const target = useMemo(() => {
-		const object = new THREE.Object3D();
-		object.position.copy(SHADOW_CENTER);
-		return object;
-	}, []);
-	const sun = useMemo(() => SHADOW_CENTER.clone().addScaledVector(SUN_DIRECTION, 9), []);
+	const fillColor = useMemo(() => lerpColor("#FFD7B5", "#FFD9AC", night), [night]);
+	const fillFrom = useMemo(() => FILL_DAY.clone().lerp(FILL_NIGHT, night), [night]);
+	const target = useMemo(() => new THREE.Object3D(), []);
+	const sun = useRef<THREE.DirectionalLight>(null);
+	useFrame(() => {
+		target.position.set(miloOnGround.x, miloOnGround.y + SHADOW_HEIGHT, miloOnGround.z);
+		sun.current?.position.copy(target.position).addScaledVector(SUN_DIRECTION, SUN_DISTANCE);
+	});
 	return (
 		<>
-			<ambientLight intensity={0.55 - night * 0.3} color="#FFF4E6" />
-			<hemisphereLight args={[hemiSky, hemiGround, 1.1 - night * 0.45]} />
+			<ambientLight intensity={0.55 - night * 0.15} color="#FFF4E6" />
+			<hemisphereLight args={[hemiSky, hemiGround, 1.1 - night * 0.25]} />
 			<primitive object={target} />
 			<directionalLight
-				position={sun}
+				ref={sun}
 				target={target}
-				intensity={2.6 - night * 2.05}
+				intensity={2.6 - night * 1.8}
 				color={sunColor}
 				castShadow
-				shadow-mapSize={[1024, 1024]}
+				shadow-mapSize={[512, 512]}
 				shadow-bias={-0.0005}
 				shadow-normalBias={0.02}
 				shadow-radius={3}
-				shadow-camera-left={-3.4}
-				shadow-camera-right={3.4}
-				shadow-camera-top={2.6}
-				shadow-camera-bottom={-2.6}
+				shadow-camera-left={-SHADOW_REACH}
+				shadow-camera-right={SHADOW_REACH}
+				shadow-camera-top={SHADOW_REACH}
+				shadow-camera-bottom={-SHADOW_REACH}
 				shadow-camera-near={2}
 				shadow-camera-far={16}
 			/>
-			<directionalLight position={[6, 3, 6]} intensity={0.45 - night * 0.25} color="#FFD7B5" />
+			<directionalLight position={fillFrom} intensity={0.45 + night * 1.35} color={fillColor} />
 			{/* La nuit : la lanterne de la porte, derrière lui (assez haute pour ne pas brûler
-			    ses oreilles quand il passe dessous), et une douce lumière de face */}
+			    ses oreilles quand il passe dessous) */}
 			<pointLight position={[-0.2, 2.45, 0.45]} color="#FFB866" intensity={night * 10} distance={5} decay={2} />
-			<pointLight position={[0.6, 2.6, 4.2]} color="#FFE4C4" intensity={night * 9} distance={7} decay={1.6} />
 		</>
 	);
 };
@@ -397,38 +448,62 @@ const Lights: React.FC<{ night: number; snowy: boolean }> = ({ night, snowy }) =
 /// la classe recouvre alors l'écran). Au retour de l'élève, il sort de
 /// derrière le mur de gauche, traverse la classe et revient à sa place.
 const DOOR_X = SCHOOL.door.x;
-const curve = (points: THREE.Vector3[]) => new THREE.CatmullRomCurve3(points, false, "centripetal");
-const OUTSIDE = [
-	MILO_SPOT.clone(),
-	new THREE.Vector3(0.28, 0, 1.12),
-	new THREE.Vector3(DOOR_X, 0, 0.8),
-	new THREE.Vector3(DOOR_X, 0, 0.15),
-	new THREE.Vector3(DOOR_X, 0, -0.45),
-];
-const ENTRY_PATH = curve([...OUTSIDE, new THREE.Vector3(DOOR_X - 0.22, 0, -0.95)]);
-const EXIT_PATH = curve(
-	[...OUTSIDE, new THREE.Vector3(DOOR_X - 0.35, 0, -0.95), new THREE.Vector3(DOOR_X - 1.05, 0, -1.25)].reverse(),
-);
-const ENTRY_LENGTH = ENTRY_PATH.getLength();
+/// Allure de marche (unités par seconde) : plus la place de Milo est loin de la
+/// porte, plus il marche longtemps, sans presser le pas
+const WALK_SPEED = 1.8;
 /// Temps (s) qu'il marche encore après le bout du trajet d'entrée
 const ENTRY_OVERRUN = 0.6;
-const EXIT_LENGTH = EXIT_PATH.getLength();
-/// Pendant la sortie, la porte se referme une fois Milo descendu de la marche
-const EXIT_DOOR_CLOSES_AT = (() => {
+/// Milo démarre et s'arrête en douceur (secondes)
+const WALK_START = 0.3;
+const WALK_STOP = 0.5;
+
+const curve = (points: THREE.Vector3[]) => new THREE.CatmullRomCurve3(points, false, "centripetal");
+function routesFrom([x, z]: readonly [number, number]) {
+	const outside = [
+		new THREE.Vector3(x, 0, z),
+		new THREE.Vector3(0.3, 0, 1.12),
+		new THREE.Vector3(DOOR_X, 0, 0.72),
+		new THREE.Vector3(DOOR_X, 0, 0.1),
+		new THREE.Vector3(DOOR_X, 0, -0.3),
+	];
+	const entry = curve([...outside, new THREE.Vector3(DOOR_X - 0.1, 0, -0.62)]);
+	const exit = curve(
+		[...outside, new THREE.Vector3(DOOR_X - 0.45, 0, -0.95), new THREE.Vector3(DOOR_X - 1.4, 0, -1.25)].reverse(),
+	);
+	const entryLength = entry.getLength();
+	const exitLength = exit.getLength();
+	/// En sortant, la porte se referme une fois Milo descendu de la marche
 	const point = new THREE.Vector3();
-	for (let i = 0; i <= 200; i++) {
-		if (EXIT_PATH.getPointAt(i / 200, point).z > 0.85) return i / 200;
-	}
-	return 0.6;
-})();
+	let doorClosesAt = 0;
+	while (doorClosesAt < 1 && exit.getPointAt(doorClosesAt, point).z < 0.6) doorClosesAt += 0.01;
+	return {
+		entry,
+		exit,
+		entryLength,
+		exitLength,
+		doorClosesAt,
+		entrySeconds: entryLength / WALK_SPEED + WALK_START / 2,
+		exitSeconds: exitLength / WALK_SPEED + (WALK_START + WALK_STOP) / 2,
+	};
+}
+/// Ceux de sa place actuelle
+let routes = routesFrom(standingPlace(0));
+
+/** Donne à Milo la place la plus proche de nous qui ne dépasse pas `z` */
+function placeMilo(bridge: MiloSchoolBridge, z: number) {
+	const [x, near] = standingPlace(z);
+	const spot = bridge.spot;
+	if (Math.abs(spot[0] - x) < 1e-3 && Math.abs(spot[1] - near) < 1e-3) return;
+	spot[0] = x;
+	spot[1] = near;
+	routes = routesFrom(spot);
+	bridge.entryMs = routes.entrySeconds * 1000;
+}
 
 /// Clip « Walk » joué à vitesse normale : un cycle de deux pas (0,67 s)
 /// avance de 2,4 unités du modèle. La cadence des pas suit la vitesse de
 /// marche, pour que les pieds restent posés au sol sans glisser.
 const WALK_CLIP_UNITS_PER_SECOND = 3.6;
-/// Milo démarre et s'arrête en douceur (secondes)
-const WALK_START = 0.3;
-const WALK_STOP = 0.5;
 
 /// Distance parcourue (et vitesse) au bout de `t` secondes d'un trajet de
 /// `length` en `duration` secondes : accélération, allure constante, puis
@@ -464,10 +539,9 @@ interface SchoolMiloProps {
 	night: number;
 	/** Saison de l'accueil : bonnet de Noël, neige sous les pas… */
 	look: HomeSeasonLook;
-	onReady?: () => void;
 }
 
-const SchoolMilo: React.FC<SchoolMiloProps> = ({ bridge, gaze, reducedMotion, night, look, onReady }) => {
+const SchoolMilo: React.FC<SchoolMiloProps> = ({ bridge, gaze, reducedMotion, night, look }) => {
 	const root = useRef<THREE.Group>(null);
 	const body = useRef<THREE.Group>(null);
 	const { scene, animations } = useMiloInstance(MILO_MODEL_PATH);
@@ -564,16 +638,21 @@ const SchoolMilo: React.FC<SchoolMiloProps> = ({ bridge, gaze, reducedMotion, ni
 		/// Pieds sur l'herbe : le cadrage du modèle centre sa boîte englobante,
 		/// pas ses semelles. On mesure le point le plus bas de la pose de départ
 		/// et on remonte le corps d'autant.
+		/// De même, sa queue décale son milieu : on le centre sur ses pieds, pour
+		/// qu'il tourne sur place et passe au milieu de la porte.
 		if (root.current && body.current) {
-			body.current.position.y = 0;
+			body.current.position.set(0, 0, 0);
 			const lowest = lowestPoint(scene, root.current);
 			if (Number.isFinite(lowest)) {
-				body.current.position.y = GROUND_CLEARANCE - FIT_HEIGHT / 2 - lowest;
+				const stance = new THREE.Vector3();
+				const bones = Object.values(feet).filter((bone) => bone !== null);
+				for (const bone of bones) stance.add(root.current.worldToLocal(bone.getWorldPosition(new THREE.Vector3())));
+				stance.divideScalar(Math.max(bones.length, 1));
+				body.current.position.set(-stance.x, GROUND_CLEARANCE - FIT_HEIGHT / 2 - lowest, -stance.z);
 			}
 		}
 		scene.visible = true;
 		invalidate();
-		onReady?.();
 
 		const onFinished = (event: { action: THREE.AnimationAction }) => {
 			if (event.action !== s.reaction) return;
@@ -684,7 +763,7 @@ const SchoolMilo: React.FC<SchoolMiloProps> = ({ bridge, gaze, reducedMotion, ni
 				playLoop(s.walk);
 				/// Il sort de derrière le mur de la classe, déjà tourné dans le sens de la marche
 				if (s.phase === "exiting") {
-					EXIT_PATH.getTangentAt(0, tmp.b);
+					routes.exit.getTangentAt(0, tmp.b);
 					s.yaw = Math.atan2(tmp.b.x, tmp.b.z);
 				}
 			} else if (previous === "inviting" && !s.reaction) {
@@ -705,9 +784,9 @@ const SchoolMilo: React.FC<SchoolMiloProps> = ({ bridge, gaze, reducedMotion, ni
 		if (walking) {
 			/// Il marche le long du trajet, tourné dans le sens de la marche
 			const exiting = s.phase === "exiting";
-			const path = exiting ? EXIT_PATH : ENTRY_PATH;
-			const length = exiting ? EXIT_LENGTH : ENTRY_LENGTH;
-			const duration = (exiting ? EXIT_MS : ENTRY_MS) / 1000;
+			const path = exiting ? routes.exit : routes.entry;
+			const length = exiting ? routes.exitLength : routes.entryLength;
+			const duration = exiting ? routes.exitSeconds : routes.entrySeconds;
 			s.walkTime = reducedMotion ? duration : s.walkTime + dt;
 			const { distance, speed } = walkProfile(s.walkTime, duration, length, exiting);
 			const u = THREE.MathUtils.clamp(distance / length, 0, 1);
@@ -734,7 +813,7 @@ const SchoolMilo: React.FC<SchoolMiloProps> = ({ bridge, gaze, reducedMotion, ni
 
 			if (exiting) {
 				group.visible = true;
-				if (u >= EXIT_DOOR_CLOSES_AT) bridge.doorOpen = false;
+				if (u >= routes.doorClosesAt) bridge.doorOpen = false;
 				/// Arrivé à sa place : il se retourne vers l'élève et le salue
 				if (s.walkTime >= duration) {
 					s.phase = "idle";
@@ -750,7 +829,7 @@ const SchoolMilo: React.FC<SchoolMiloProps> = ({ bridge, gaze, reducedMotion, ni
 			}
 		} else {
 			group.visible = true;
-			group.position.set(MILO_SPOT.x, MILO_SPOT.y + FIT_HEIGHT / 2, MILO_SPOT.z);
+			group.position.set(bridge.spot[0], FIT_HEIGHT / 2, bridge.spot[1]);
 			const target = s.phase === "inviting" ? INVITE_YAW : 0;
 			s.yaw = reducedMotion ? target : dampAngle(s.yaw, target, 6, dt);
 		}
@@ -808,10 +887,10 @@ const SchoolMilo: React.FC<SchoolMiloProps> = ({ bridge, gaze, reducedMotion, ni
 			<Arrive
 				bridge={bridge}
 				timing={returning ? ARRIVAL.house : ARRIVAL.milo}
-				sway={returning ? undefined : MILO_SWAY}
+				sway={returning ? undefined : bridge.spot}
 				onLand={land}
 			>
-				<group ref={root} position={[MILO_SPOT.x, FIT_HEIGHT / 2, MILO_SPOT.z]}>
+				<group ref={root}>
 					<group ref={body}>
 						<primitive object={scene} />
 					</group>
@@ -853,7 +932,72 @@ function dampAngle(current: number, target: number, speed: number, dt: number) {
 	return current + diff * (1 - Math.exp(-speed * dt));
 }
 
+/* ============================================================== EN COULISSE */
+
+/// La tenue de Milo vient du serveur : on l'attend un peu, pour la préparer avec lui
+const OUTFIT_WAIT_MS = 700;
+
+/** Une image que personne ne voit (l'affiche d'attente est par-dessus), avec tout
+ *  ce que la scène contient, même hors du cadre : les formes partent d'avance à
+ *  la carte graphique */
+function drawUnseen(state: RootState) {
+	const culled: THREE.Object3D[] = [];
+	state.scene.traverse((object) => {
+		if (!object.frustumCulled) return;
+		object.frustumCulled = false;
+		culled.push(object);
+	});
+	advance(state.clock.elapsedTime, false, state);
+	for (const object of culled) object.frustumCulled = true;
+}
+
+/**
+ * Première visite : la scène se prépare avant d'être montrée (shaders, images,
+ * formes, voir sceneWarmup). Fait au moment de l'afficher, tout cela figeait
+ * l'écran pendant que l'école arrivait. La scène ne se dessine pas avant.
+ */
+const Backstage: React.FC<{ onReady: () => void }> = ({ onReady }) => {
+	const get = useThree((state) => state.get);
+	const { isReady: outfitKnown } = useEquippedMeshNames();
+	const [waited, setWaited] = useState(false);
+	useEffect(() => {
+		const id = window.setTimeout(() => setWaited(true), OUTFIT_WAIT_MS);
+		return () => window.clearTimeout(id);
+	}, []);
+
+	/// (la page a pu changer pendant la préparation : on prévient celle qui est là)
+	const latest = useRef(onReady);
+	useEffect(() => {
+		latest.current = onReady;
+		if (schoolScene.ready) onReady();
+	}, [onReady]);
+
+	const go = outfitKnown || waited;
+	useEffect(() => {
+		if (!go || schoolScene.ready) return;
+		let cancelled = false;
+		const { gl, camera, scene } = get();
+		const done = () => {
+			if (cancelled) return;
+			drawUnseen(get());
+			latest.current();
+		};
+		/// Ce qui est caché compris (la classe derrière la porte…), sauf les
+		/// vêtements que Milo ne porte pas
+		const yard = scene.getObjectByName(YARD);
+		const objects = new Set([...drawablesIn(scene), ...(yard ? drawablesIn(yard, { hidden: true }) : [])]);
+		warmUp({ gl, objects: [...objects], camera, scene, cancelled: () => cancelled }).then(done, done);
+		return () => {
+			cancelled = true;
+		};
+	}, [go, get]);
+	return null;
+};
+
 /* ============================================================== CANVAS */
+
+/// Nom du décor dans la scène (voir Backstage)
+const YARD = "cour";
 
 export interface MiloSchoolScene3DProps {
 	bridge: MiloSchoolBridge;
@@ -864,6 +1008,8 @@ export interface MiloSchoolScene3DProps {
 	gaze: boolean;
 	/** 0 = jour, 1 = nuit */
 	night: number;
+	/** Fenêtre étroite : la pancarte se rapproche de la porte */
+	narrow: boolean;
 	missions: MissionsSummary;
 	unreadNews: number;
 	onReady?: () => void;
@@ -878,10 +1024,14 @@ const ENGINE = {
 	/// Toute la page : on plafonne la densité de pixels pour rester fluide
 	dpr: [1, 1.5] as [number, number],
 	camera: { position: [NARROW_CENTER_X, 2.4, CAMERA_DISTANCE] as [number, number, number], fov: 30, near: 0.1, far: 80 },
-	gl: { antialias: true, powerPreference: "high-performance" as const },
+	/// (toile opaque : le navigateur n'a pas à la mélanger à la page)
+	gl: { antialias: true, alpha: false, powerPreference: "high-performance" as const },
 };
-const onEngineCreated = ({ gl }: { gl: THREE.WebGLRenderer }) => gl.setClearColor("#BFE4FA");
-
+const onEngineCreated = ({ gl }: { gl: THREE.WebGLRenderer }) => {
+	gl.setClearColor("#BFE4FA");
+	/// (three.js relit sinon le journal de chaque shader, ce qui bloque la page)
+	gl.debug.checkShaderErrors = false;
+};
 
 const MiloSchoolScene3D: React.FC<MiloSchoolScene3DProps> = ({
 	bridge,
@@ -889,13 +1039,17 @@ const MiloSchoolScene3D: React.FC<MiloSchoolScene3DProps> = ({
 	reducedMotion,
 	gaze,
 	night,
+	narrow,
 	missions,
 	unreadNews,
 	onReady,
 	onFailed,
 }) => {
+	/// Rien ne se dessine tant que la scène n'est pas prête (elle l'est déjà quand on revient)
+	const [prepared, setPrepared] = useState(() => schoolScene.ready);
 	const handleReady = useCallback(() => {
 		schoolScene.ready = true;
+		setPrepared(true);
 		onReady?.();
 	}, [onReady]);
 	const handleFailed = useCallback(() => {
@@ -908,7 +1062,7 @@ const MiloSchoolScene3D: React.FC<MiloSchoolScene3DProps> = ({
 	const season = useMemo(() => resolveHomeSeason(), []);
 	return (
 		<MiloSchoolCanvas
-			frameloop={reducedMotion ? "demand" : active ? "always" : "never"}
+			frameloop={!prepared ? "never" : reducedMotion ? "demand" : active ? "always" : "never"}
 			onDetach={reducedMotion ? undefined : parkArrivals}
 			onFailed={handleFailed}
 			config={ENGINE}
@@ -920,27 +1074,37 @@ const MiloSchoolScene3D: React.FC<MiloSchoolScene3DProps> = ({
 			    l'horloge de leur arrivée par la droite démarre avec eux */}
 			<Suspense fallback={null}>
 				<ArrivalClock bridge={bridge} reducedMotion={reducedMotion} />
-				<MiloSchoolYard
-					bridge={bridge}
-					night={night}
-					animate={!reducedMotion}
-					reducedMotion={reducedMotion}
-					missions={missions}
-					unreadNews={unreadNews}
-					season={season}
-					look={look}
-				/>
+				<group name={YARD}>
+					<MiloSchoolYard
+						bridge={bridge}
+						night={night}
+						animate={!reducedMotion}
+						reducedMotion={reducedMotion}
+						narrow={narrow}
+						missions={missions}
+						unreadNews={unreadNews}
+						season={season}
+						look={look}
+					/>
+				</group>
 				<SchoolMilo
 					look={look}
 					bridge={bridge}
 					gaze={gaze && !reducedMotion}
 					reducedMotion={reducedMotion}
 					night={night}
-					onReady={handleReady}
 				/>
+				<Backstage onReady={handleReady} />
 			</Suspense>
 		</MiloSchoolCanvas>
 	);
 };
 
-export default MiloSchoolScene3D;
+/// La page se rend à nouveau à chaque lettre que Milo prononce : la scène n'a
+/// pas à suivre. (Mouvements réduits : pas de lettre à lettre, et la scène ne se
+/// redessine qu'à la demande, à chaque rendu de la page)
+const sameScene = (before: MiloSchoolScene3DProps, after: MiloSchoolScene3DProps) =>
+	!after.reducedMotion &&
+	(Object.keys(after) as (keyof MiloSchoolScene3DProps)[]).every((name) => Object.is(before[name], after[name]));
+
+export default memo(MiloSchoolScene3D, sameScene);

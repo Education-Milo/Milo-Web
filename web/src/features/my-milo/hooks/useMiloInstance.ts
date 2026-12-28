@@ -1,7 +1,7 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { useGLTF } from "@react-three/drei";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { MILO_MODEL_PATH } from "@features/my-milo/utils/miloModel";
+import { MILO_MODEL_PATH, shareOpenedMilo } from "@features/my-milo/utils/miloModel";
 
 /// Instance de Milo réservée à l'écran qui l'appelle.
 ///
@@ -20,5 +20,9 @@ import { MILO_MODEL_PATH } from "@features/my-milo/utils/miloModel";
 export function useMiloInstance(path: string = MILO_MODEL_PATH) {
 	const { scene: template, animations } = useGLTF(path);
 	const scene = useMemo(() => cloneSkinned(template), [template]);
+	/// Les portraits reprennent ce modèle déjà ouvert (cf. openedMilo)
+	useEffect(() => {
+		if (path === MILO_MODEL_PATH) shareOpenedMilo({ scene: template, animations });
+	}, [path, template, animations]);
 	return { scene, animations };
 }

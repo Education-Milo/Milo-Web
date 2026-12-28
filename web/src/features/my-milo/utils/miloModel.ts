@@ -20,6 +20,21 @@ import { MILO_MODEL_PATH } from "@features/my-milo/utils/preloadMilo";
 /// (défini à part, sans Three.js, pour pouvoir le télécharger d'avance)
 export { MILO_MODEL_PATH };
 
+/// Le modèle, une fois ouvert par une scène 3D (cf. useMiloInstance). Les
+/// portraits le reprennent au lieu de le rouvrir : relire ses formes et redécoder
+/// ses images figeait l'écran. À copier avant de s'en servir, jamais à modifier.
+export interface OpenedMilo {
+	scene: THREE.Object3D;
+	animations: THREE.AnimationClip[];
+}
+
+let opened: OpenedMilo | null = null;
+
+export const openedMilo = () => opened;
+export const shareOpenedMilo = (model: OpenedMilo) => {
+	opened = model;
+};
+
 /// Clips de lecture (apparition du livre, puis lecture en boucle), et le livre
 /// qu'ils animent. Le livre n'a de sens que pendant ces clips : comme tout
 /// maillage hors du corps, il est traité en accessoire, donc masqué partout tant

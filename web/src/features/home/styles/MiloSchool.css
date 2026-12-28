@@ -62,11 +62,15 @@
 	background:
 		radial-gradient(rgba(185, 51, 15, 0.13) 1.4px, transparent 1.6px) 0 0 / 28px 28px,
 		#F6EBDF;
-	transition: opacity 0.6s ease 0.2s, visibility 0s linear 0.8s;
+	transition: visibility 0s linear 0.5s;
 }
+/* (elle reste dessous le temps du fondu de la scène, immobile : deux fondus et
+   ses animations en plus ralentissaient l'arrivée) */
 .ecl-card.is-loaded:not(.no-webgl) .ecl-placeholder {
-	opacity: 0;
 	visibility: hidden;
+}
+.ecl-card.is-loaded:not(.no-webgl) .ecl-placeholder :is(img, i) {
+	animation-play-state: paused;
 }
 .ecl-placeholder-sun {
 	position: absolute;
@@ -225,7 +229,7 @@
 
 /* Écran large : la pancarte et la boîte aux lettres sont dans la scène, les
    boutons restent atteignables au clavier (visibles quand ils ont le focus).
-   Écran étroit : elles sortent du cadre, les boutons prennent le relais. */
+   Écran étroit : la boîte aux lettres sort du cadre, les boutons prennent le relais. */
 .ecl-quick {
 	position: absolute;
 	z-index: 3;
@@ -243,9 +247,8 @@
 	padding: 0 16px 0 13px;
 	border-radius: 999px;
 	border: 2px solid rgba(255, 255, 255, 0.95);
-	background: rgba(255, 255, 255, 0.85);
-	backdrop-filter: blur(10px);
-	-webkit-backdrop-filter: blur(10px);
+	/* (pas de flou derrière : la scène bouge, il serait recalculé à chaque image) */
+	background: rgba(255, 255, 255, 0.94);
 	box-shadow: 0 10px 22px -12px rgba(40, 70, 20, 0.45);
 	font-family: var(--f-text);
 	font-size: 1.0625rem;
@@ -324,8 +327,9 @@
 /* ------------------------------------------------ bulle */
 
 /* La scène écrit --ax / --ay (à gauche de la tête de Milo) et --hx / --hy
-   (au-dessus de ses oreilles), en pixels. Carte large : le coin bas-droit de
-   la bulle suit --ax / --ay, la pointe vise Milo. La bulle reste dans la carte. */
+   (au-dessus de ses oreilles), en pixels. S'il y a la place à gauche de Milo, le
+   coin bas-droit de la bulle suit --ax / --ay, la pointe vise Milo ; sinon, voir
+   data-bubble plus bas. La bulle reste dans la carte. */
 .ecl-bubble {
 	--ecl-bubble-w: min(236px, 38cqw);
 	position: absolute;
@@ -440,40 +444,39 @@
 
 /* ------------------------------------------------ carte étroite */
 
+/* Pas assez de place à gauche de Milo (la scène le mesure et l'écrit dans
+   data-bubble) : la bulle lui cacherait le visage. Elle passe au-dessus de ses
+   oreilles, centrée sur lui, la pointe vers le bas. */
+.ecl-card[data-bubble="above"] .ecl-bubble {
+	--ecl-bubble-w: min(220px, calc(100cqw - 2 * var(--ecl-gap)));
+	--ecl-bubble-x: clamp(
+		var(--ecl-gap),
+		calc(var(--hx, 50cqw) - var(--ecl-bubble-w) / 2),
+		calc(100cqw - var(--ecl-bubble-w) - var(--ecl-gap))
+	);
+	right: auto;
+	left: var(--ecl-bubble-x);
+	top: max(var(--hy, 36%), 196px);
+	width: var(--ecl-bubble-w);
+	max-width: none;
+	border-radius: 18px;
+	font-size: 1.0625rem;
+	padding: 9px 12px;
+	transform-origin: 50% 100%;
+	text-align: center;
+}
+.ecl-card[data-bubble="above"] .ecl-bubble::after {
+	right: auto;
+	left: clamp(16px, calc(var(--hx, 50cqw) - var(--ecl-bubble-x) - 8px), calc(var(--ecl-bubble-w) - 32px));
+	transform: rotate(45deg);
+	border-bottom-right-radius: 4px;
+}
+
 /* La carte est elle-même le conteneur interrogé : les règles visent ses
    enfants (une requête de conteneur ne restyle pas le conteneur). */
 @container (max-width: 560px) {
 	.ecl-bubble {
 		--ecl-gap: 12px;
-	}
-	/* Plus de place à côté de Milo : la bulle passe au-dessus de ses oreilles,
-	   centrée sur lui, la pointe vers le bas */
-	.ecl-bubble {
-		--ecl-bubble-w: min(220px, calc(100cqw - 2 * var(--ecl-gap)));
-		--ecl-bubble-x: clamp(
-			var(--ecl-gap),
-			calc(var(--hx, 50cqw) - var(--ecl-bubble-w) / 2),
-			calc(100cqw - var(--ecl-bubble-w) - var(--ecl-gap))
-		);
-		right: auto;
-		left: var(--ecl-bubble-x);
-		top: max(var(--hy, 36%), 196px);
-		width: var(--ecl-bubble-w);
-		max-width: none;
-		border-radius: 18px;
-		font-size: 1.0625rem;
-		padding: 9px 12px;
-		transform-origin: 50% 100%;
-		text-align: center;
-	}
-	.ecl-bubble.is-loud {
-		font-size: 1.0625rem;
-	}
-	.ecl-bubble::after {
-		right: auto;
-		left: clamp(16px, calc(var(--hx, 50cqw) - var(--ecl-bubble-x) - 8px), calc(var(--ecl-bubble-w) - 32px));
-		transform: rotate(45deg);
-		border-bottom-right-radius: 4px;
 	}
 }
 

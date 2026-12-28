@@ -49,6 +49,7 @@ const ARRIVAL_END = Math.max(...Object.values(ARRIVAL).map((t: ArrivalTiming) =>
 const OFFSCREEN_MARGIN = 6;
 const MIN_SPAN = 4;
 const DEFAULT_OVERSHOOT = 0.8;
+const NOWHERE = [0, 0] as const;
 
 /// Balancement (ressort amorti) : l'objet penche en arrière pendant la course,
 /// bascule en avant en freinant, puis se redresse
@@ -84,7 +85,8 @@ export const ArrivalClock: React.FC<{ bridge: MiloSchoolBridge; reducedMotion: b
 interface ArriveProps {
 	bridge: MiloSchoolBridge;
 	timing: ArrivalTiming;
-	/** Point au sol (x, z) autour duquel l'objet se balance ; sans lui, il glisse sans pencher */
+	/** Point au sol (x, z) autour duquel l'objet se balance, lu à chaque image ;
+	 *  sans lui, il glisse sans pencher */
 	sway?: readonly [number, number];
 	/** Appelé une fois l'objet arrivé à sa place */
 	onLand?: () => void;
@@ -94,6 +96,7 @@ interface ArriveProps {
 /** Fait entrer son contenu par la droite, à chaque nouvelle page d'accueil */
 export const Arrive: React.FC<ArriveProps> = ({ bridge, timing, sway, onLand, children }) => {
 	const group = useRef<THREE.Group>(null);
+	const content = useRef<THREE.Group>(null);
 	const run = useRef({
 		bridge: null as MiloSchoolBridge | null,
 		distance: 0,
@@ -106,7 +109,6 @@ export const Arrive: React.FC<ArriveProps> = ({ bridge, timing, sway, onLand, ch
 		/// Visite quittée : l'objet reste au départ jusqu'à la suivante
 		parkedFor: null as MiloSchoolBridge | null,
 	});
-	const [px, pz] = sway ?? [0, 0];
 	const { delay, duration, travel = 1, overshoot = DEFAULT_OVERSHOOT } = timing;
 
 	useFrame((_, delta) => {
@@ -160,8 +162,10 @@ export const Arrive: React.FC<ArriveProps> = ({ bridge, timing, sway, onLand, ch
 				r.settled = true;
 			}
 		}
+		const [px, pz] = sway ?? NOWHERE;
 		g.position.set(px + x, 0, pz);
 		g.rotation.z = r.lean;
+		content.current?.position.set(-px, 0, -pz);
 	});
 
 	/// Montée à sa place : le contenu peut s'y mesurer (Milo se cale sur sa
@@ -169,8 +173,8 @@ export const Arrive: React.FC<ArriveProps> = ({ bridge, timing, sway, onLand, ch
 	/// replace le groupe avant d'être dessinée : il n'apparaît jamais là avant
 	/// d'être parti de la droite.
 	return (
-		<group ref={group} position={[px, 0, pz]}>
-			<group position={[-px, 0, -pz]}>{children}</group>
+		<group ref={group}>
+			<group ref={content}>{children}</group>
 		</group>
 	);
 };

@@ -56,6 +56,11 @@ export interface MiloSchoolBridge {
 	iris: { x: number; y: number; r: number } | null;
 	/** Écran large : la pancarte des missions et la boîte aux lettres sont dans le cadre */
 	wide: boolean;
+	/** Place de Milo sur la pelouse (x, z), écrite par la scène selon la forme de la page */
+	spot: [x: number, z: number];
+	/** Durée (ms) de sa marche jusque dans la classe, depuis cette place (idem ;
+	 *  0 : la scène ne l'a pas encore placé) */
+	entryMs: number;
 	/** Élément survolé dans la scène (la scène l'écrit aussi pour ses animations) */
 	hovered: MiloSchoolPart | null;
 	onHover: ((part: MiloSchoolPart | null) => void) | null;
@@ -80,6 +85,8 @@ export const createMiloSchoolBridge = (): MiloSchoolBridge => ({
 	cover: null,
 	iris: null,
 	wide: true,
+	spot: [0, 0],
+	entryMs: 0,
 	hovered: null,
 	onHover: null,
 	onPick: null,
@@ -104,13 +111,6 @@ export const arrivalParking = { epoch: 0 };
 export const parkArrivals = () => {
 	arrivalParking.epoch++;
 };
-
-/// Entrée en classe : Milo marche de sa place jusqu'un pas après la porte en
-/// ENTRY_MS (la scène règle sa vitesse et la cadence de ses pas sur cette
-/// durée : plus court = il presse le pas). Au retour de l'élève, il ressort
-/// de la classe et revient à sa place en EXIT_MS.
-export const ENTRY_MS = 2300;
-export const EXIT_MS = 3100;
 
 /// Milo est-il resté en classe ? Noté à l'entrée, pour le faire ressortir quand
 /// l'élève revient sur l'accueil, même après un rechargement de la page. Le

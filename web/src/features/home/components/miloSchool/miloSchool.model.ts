@@ -1,10 +1,11 @@
-import { useDeferredValue, useEffect, useMemo } from "react";
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo } from "react";
 import { useFrame, useLoader, useThree } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import { versioned } from "@shared/utils/assetVersion";
 import type { HomeSeason } from "@features/home/utils/homeTheme";
 import { frameStep } from "@features/home/components/miloSchool/miloSchool.bridge";
+import { likelyNarrow } from "@features/home/components/miloSchool/miloSchool.plan";
 
 /// L'école dessinée dans Blender : ses fichiers, et les matières qui l'affichent.
 ///
@@ -15,17 +16,22 @@ import { frameStep } from "@features/home/components/miloSchool/miloSchool.bridg
 ///   ecole_<saison>.glb           les formes, le feuillage et l'herbe
 ///   maison_, objets_             images de la maison, et des objets qu'on approche
 ///   sol_, fond_                  la pelouse et la lisière, peintes vues de la caméra
+///   sol_etroit_                  la même pelouse dans une fenêtre étroite, où le
+///                                panneau est ailleurs (voir boardNarrow, miloSchool.plan)
 ///   <…>_<saison>_<jour|nuit>     chaque image existe pour les deux moments
 
 type Moment = "jour" | "nuit";
-const IMAGES = ["maison", "objets", "sol", "fond"] as const;
+const IMAGES = ["maison", "objets", "fond"] as const;
 type ImageName = (typeof IMAGES)[number];
 type ImageSet = Record<ImageName, THREE.Texture>;
+type Lawn = Partial<Record<Moment, THREE.Texture>>;
 
 const FOLDER = "/ecole";
 const modelPath = (season: HomeSeason) => versioned(`${FOLDER}/ecole_${season}.glb`);
 const imagePaths = (season: HomeSeason, moment: Moment) =>
 	IMAGES.map((name) => versioned(`${FOLDER}/${name}_${season}_${moment}.webp`));
+const lawnPath = (season: HomeSeason, moment: Moment, narrow: boolean) =>
+	versioned(`${FOLDER}/${narrow ? "sol_etroit" : "sol"}_${season}_${moment}.webp`);
 const waterPath = (season: HomeSeason) => versioned(`${FOLDER}/eau_${season}.webp`);
 
 /** Images dont la couleur s'affiche telle quelle, décodées sans figer la page */
@@ -60,8 +66,9 @@ const momentsAt = (night: number): Moment[] => (night <= 0 ? ["jour"] : night >=
 /** Télécharge d'avance l'école du moment : l'accueil s'affiche sans attente */
 export function preloadSchool(season: HomeSeason, night: number) {
 	useGLTF.preload(modelPath(season));
-	const images = momentsAt(night).flatMap((moment) => imagePaths(season, moment));
-	useLoader.preload(PlainTextureLoader, [...images, waterPath(season)]);
+	const moments = momentsAt(night);
+	useLoader.preload(PlainTextureLoader, [...moments.flatMap((moment) => imagePaths(season, moment)), waterPath(season)]);
+	useLoader.preload(PlainTextureLoader, moments.map((moment) => lawnPath(season, moment, likelyNarrow())));
 }
 
 /* ============================================================== MATIÈRES */
@@ -72,8 +79,6 @@ export function preloadSchool(season: HomeSeason, night: number) {
 const EYE = { x: 0.7, y: 2.35, z: 8.5 };
 const LAWN_FRAME = { x0: -6.1, x1: 7.5, y0: -3.3, y1: 1.45 };
 const BACKDROP = { x0: -12.6, x1: 14, y0: -0.1, y1: 8.7, z: -7.5 };
-
-const BOARD_NIGHT_LIFT = 0.45;
 
 /** Valeurs communes à toutes les matières : l'heure, le vent, l'ombre de Milo */
 export interface SchoolUniforms {
@@ -194,8 +199,8 @@ const LEAVES_VERTEX = /* glsl */ `
 	}
 `;
 
-/// L'herbe en relief : des touffes prises dans la pelouse de Blender, couchées
-/// par le vent, et dans l'ombre de Milo quand il passe
+/// L'herbe en relief : des touffes prises dans la pelouse de Blender, penchées
+/// par le vent, couchées sous les pieds de Milo, et dans son ombre quand il passe
 const GRASS_VERTEX = /* glsl */ `
 	uniform float night;
 	uniform float time;
@@ -214,6 +219,7 @@ const GRASS_VERTEX = /* glsl */ `
 		vec3 p = posed(position);
 		float gust = sin(time * 1.5 + spot.x * 1.3 + spot.z * 0.8) + 0.5 * sin(time * 3.4 + spot.x * 4.0);
 		p.xz += vec2(gust, gust * 0.35) * 0.012 * rise * rise * size.y;
+		p = mix(spot, p, smoothstep(0.2, 0.42, distance(spot.xz, milo.xy)));
 		vec3 day = mix(dayRoot.rgb, dayTip.rgb, rise) * color.rgb;
 		vec3 dark = mix(nightRoot.rgb, nightTip.rgb, rise) * color_1.rgb;
 		vTint = mix(day, dark, night) * 2.0;
@@ -316,43 +322,33 @@ export interface SchoolModel {
 	/** Dessus du sol et des marches, là où Milo peut marcher */
 	shadowCatcher: THREE.BufferGeometry;
 	backdrop: THREE.Mesh;
+	/** Étale l'image de la pelouse : elle change avec la place du panneau */
+	paintLawn: (lawn: Lawn) => void;
 }
 
 const SUN = new THREE.Vector3(-0.686, 0.53, 0.498);
 /** Vers le soleil (la lumière du décor est calculée avec lui) */
 export const SUN_DIRECTION: Readonly<THREE.Vector3> = SUN;
 
+/** Matière qui montre des images de Blender (`null` : l'image viendra plus tard) */
 function shaded(
-	images: Partial<Record<Moment, THREE.Texture>>,
+	images: Partial<Record<Moment, THREE.Texture | null>>,
 	uniforms: SchoolUniforms,
 	parameters: THREE.ShaderMaterialParameters,
 ) {
 	const { jour, nuit } = images;
 	return new THREE.ShaderMaterial({
 		...parameters,
-		defines: jour && nuit ? {} : jour ? { DAY_ONLY: "" } : { NIGHT_ONLY: "" },
+		defines: jour === undefined ? { NIGHT_ONLY: "" } : nuit === undefined ? { DAY_ONLY: "" } : {},
 		uniforms: { night: uniforms.night, dayMap: { value: jour ?? null }, nightMap: { value: nuit ?? null }, ...parameters.uniforms },
 	});
 }
 
-const ATLAS_VERTEX = /* glsl */ `
-	varying vec2 vUv;
-	varying float vHeight;
-	void main() {
-		vUv = uv;
-		vec4 world = modelMatrix * vec4(position, 1.0);
-		vHeight = world.y;
-		gl_Position = projectionMatrix * viewMatrix * world;
-	}
-`;
 const ATLAS_FRAGMENT = /* glsl */ `
 	${PICK}
-	uniform float lift;
 	varying vec2 vUv;
-	varying float vHeight;
 	void main() {
-		float more = lift * night * smoothstep(0.3, 0.8, vHeight);
-		gl_FragColor = vec4(lit(vUv).rgb * (1.0 + more), 1.0);
+		gl_FragColor = vec4(lit(vUv).rgb, 1.0);
 	}
 `;
 const CUTOUT_FRAGMENT = /* glsl */ `
@@ -375,19 +371,10 @@ function buildSchool(
 	const images = (name: ImageName) => ({ jour: sets.jour?.[name], nuit: sets.nuit?.[name] });
 	const both = { side: THREE.DoubleSide };
 
-	/// `lift` : part de lumière en plus la nuit (pas au ras du sol)
-	const fromAtlas = (name: "maison" | "objets", lift = 0) =>
-		keep(
-			shaded(images(name), uniforms, {
-				vertexShader: ATLAS_VERTEX,
-				fragmentShader: ATLAS_FRAGMENT,
-				uniforms: { lift: { value: lift } },
-			}),
-		);
+	const fromAtlas = (name: "maison" | "objets") =>
+		keep(shaded(images(name), uniforms, { vertexShader: PLAIN_VERTEX, fragmentShader: ATLAS_FRAGMENT }));
 	const house = fromAtlas("maison");
 	const objects = fromAtlas("objets");
-	/// La pancarte se lit de loin, même la nuit
-	const board = fromAtlas("objets", BOARD_NIGHT_LIFT);
 	const tinted = keep(
 		new THREE.ShaderMaterial({ vertexShader: TINTED_VERTEX, fragmentShader: TINTED_FRAGMENT, uniforms: { night: uniforms.night }, ...both }),
 	);
@@ -408,7 +395,7 @@ function buildSchool(
 		if (known) return known;
 		const source = meshes[name];
 		if (!source) return null;
-		const mesh = new THREE.Mesh(source.geometry, name === "maison" ? house : name === "panneau" ? board : objects);
+		const mesh = new THREE.Mesh(source.geometry, name === "maison" ? house : objects);
 		source.updateMatrixWorld(true);
 		mesh.applyMatrix4(source.matrixWorld);
 		const whole = outlineOf(name, mesh);
@@ -456,7 +443,7 @@ function buildSchool(
 	) as Record<SchoolPart, THREE.Mesh[]>;
 
 	const lawnMaterial = keep(
-		shaded(images("sol"), uniforms, {
+		shaded({ jour: sets.jour && null, nuit: sets.nuit && null }, uniforms, {
 			vertexShader: LAWN_VERTEX,
 			fragmentShader: LAWN_FRAGMENT,
 			uniforms: {
@@ -542,6 +529,10 @@ function buildSchool(
 		ground: present([lawn, still("v_sol"), still("v_fleurettes"), grass]),
 		shadowCatcher,
 		backdrop,
+		paintLawn: ({ jour = null, nuit = null }) => {
+			lawnMaterial.uniforms.dayMap.value = jour;
+			lawnMaterial.uniforms.nightMap.value = nuit;
+		},
 		dispose: () => trash.forEach((thing) => thing.dispose()),
 	};
 }
@@ -554,14 +545,22 @@ const lightDevice = () =>
 const asSet = (textures: THREE.Texture[]) =>
 	Object.fromEntries(IMAGES.map((name, i) => [name, textures[i]])) as ImageSet;
 
-/** Charge l'école de la saison (suspend le rendu), et la tient à l'heure */
-export function useSchoolModel(season: HomeSeason, night: number, animate: boolean): SchoolModel {
+/** Charge l'école de la saison (suspend le rendu), et la tient à l'heure.
+ *  `narrow` : fenêtre étroite, le panneau et la pelouse ne sont pas les mêmes */
+export function useSchoolModel(season: HomeSeason, night: number, narrow: boolean, animate: boolean): SchoolModel {
 	const { scene } = useGLTF(modelPath(season));
 	/// Au crépuscule, les images de la nuit arrivent pendant que la scène
 	/// continue de s'afficher avec celles du jour (valeur différée)
 	const moments = useDeferredValue(momentsAt(night).join());
 	const paths = moments.split(",").flatMap((moment) => imagePaths(season, moment as Moment));
 	const textures = useLoader(PlainTextureLoader, [...paths, waterPath(season)]);
+	/// De même quand la fenêtre change de forme : l'autre pelouse remplace la
+	/// première une fois téléchargée, sans rebâtir l'école
+	const lawnNarrow = useDeferredValue(narrow);
+	const lawns = useLoader(
+		PlainTextureLoader,
+		moments.split(",").map((moment) => lawnPath(season, moment as Moment, lawnNarrow)),
+	);
 
 	const uniforms = useMemo<SchoolUniforms>(
 		() => ({ night: { value: 0 }, time: { value: 0 }, milo: { value: new THREE.Vector3(0, 0, 0) } }),
@@ -581,6 +580,10 @@ export function useSchoolModel(season: HomeSeason, night: number, animate: boole
 	useEffect(() => () => school.dispose(), [school]);
 
 	const invalidate = useThree((state) => state.invalidate);
+	useLayoutEffect(() => {
+		school.paintLawn(Object.fromEntries(moments.split(",").map((moment, i) => [moment, lawns[i]])));
+		invalidate();
+	}, [school, moments, lawns, invalidate]);
 	useEffect(() => {
 		uniforms.night.value = night;
 		invalidate();

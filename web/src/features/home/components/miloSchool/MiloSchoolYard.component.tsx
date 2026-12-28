@@ -20,7 +20,7 @@ import {
 	missionsPillTexture,
 	useOwnedTextures,
 } from "@features/home/components/miloSchool/miloSchool.textures";
-import { SCHOOL } from "@features/home/components/miloSchool/miloSchool.plan";
+import { SCHOOL, boardSpot, type BoardSpot } from "@features/home/components/miloSchool/miloSchool.plan";
 import { useSchoolModel, type SchoolModel } from "@features/home/components/miloSchool/miloSchool.model";
 import type { HomeSeason, HomeSeasonLook } from "@features/home/utils/homeTheme";
 
@@ -47,9 +47,9 @@ const WINDOWS = [
 	[3.1, 1.55, 0.25],
 ] as const;
 const GARDEN_LAMP = [4.7, 1.74, 1.02] as const;
-const SNOWMAN = [1.24, 3.05] as const;
+const SNOWMAN = [1.3, 2.62] as const;
 /// Lune et soleil : entre le pignon et le clocheton
-const SKY_DISC = [3.5, 7.75] as const;
+const SKY_DISC = [3.38, 7.42] as const;
 /// Boîte aux lettres, dans son repère : charnière de la porte (en bas), pied du drapeau
 const MAILBOX_HINGE = [0, 1.06, 0.3] as const;
 const FLAG_PIVOT = [-0.225, 1.25, 0.055] as const;
@@ -448,10 +448,12 @@ const PILL_AT = [0, 1.014, 0.118] as const;
 const MissionsBoard: React.FC<{
 	school: SchoolModel;
 	bridge: MiloSchoolBridge;
+	/** Où il est planté, et sa taille */
+	spot: BoardSpot;
 	missions: MissionsSummary;
 	night: number;
 	animate: boolean;
-}> = ({ school, bridge, missions, night, animate }) => {
+}> = ({ school, bridge, spot, missions, night, animate }) => {
 	const [pill] = useState(() => missionsPillTexture({ done: missions.done, total: missions.total }));
 	useEffect(() => () => pill.texture.dispose(), [pill]);
 	useEffect(() => pill.update({ done: missions.done, total: missions.total }), [pill, missions.done, missions.total]);
@@ -471,13 +473,14 @@ const MissionsBoard: React.FC<{
 			sign.current.rotation.z = animate ? Math.sin(time * 1.3) * 0.004 + Math.sin(time * 9) * 0.012 * h : 0;
 			sign.current.scale.setScalar(1 + 0.045 * h);
 		}
-		/// La pastille s'éteint avec le jour, comme les planches autour d'elle
-		if (count.current) count.current.color.setScalar(1 - night * (0.42 - 0.22 * h));
+		/// La pastille baisse un peu avec le jour, comme les planches autour d'elle
+		if (count.current) count.current.color.setScalar(1 - night * (0.16 - 0.1 * h));
 	});
 
+	/// (la forme est rangée à sa place d'origine ; on la plante où il faut)
 	const { x, z, yaw } = SCHOOL.board;
 	return (
-		<group ref={outlined} position={[x, 0, z]} rotation-y={yaw}>
+		<group ref={outlined} position={[spot.x, 0, spot.z]} rotation-y={spot.yaw} scale={spot.scale}>
 			<group ref={sign}>
 				<Placed object={school.solid("panneau")} at={[x, 0, z]} yaw={yaw} />
 				<mesh position={[PILL_AT[0], PILL_AT[1], PILL_AT[2]]}>
@@ -618,6 +621,9 @@ export interface MiloSchoolYardProps {
 	night: number;
 	animate: boolean;
 	reducedMotion: boolean;
+	/** Fenêtre étroite : la pancarte se rapproche de la porte, à la place du
+	 *  bonhomme de neige (voir boardNarrow) */
+	narrow: boolean;
 	missions: MissionsSummary;
 	/** Actualités pas encore lues */
 	unreadNews: number;
@@ -628,7 +634,6 @@ export interface MiloSchoolYardProps {
 }
 
 /// Plantés dans l'herbe : en arrivant, ils se balancent autour de leur pied
-const BOARD_SWAY = [SCHOOL.board.x, SCHOOL.board.z] as const;
 const MAILBOX_SWAY = [SCHOOL.mailbox.x, SCHOOL.mailbox.z] as const;
 const LAMP_SWAY = [GARDEN_LAMP[0], 0.92] as const;
 
@@ -637,12 +642,14 @@ const MiloSchoolYard: React.FC<MiloSchoolYardProps> = ({
 	night,
 	animate,
 	reducedMotion,
+	narrow,
 	missions,
 	unreadNews,
 	season,
 	look,
 }) => {
-	const school = useSchoolModel(season, night, animate);
+	const school = useSchoolModel(season, night, narrow, animate);
+	const board = boardSpot(narrow);
 	return (
 		<group>
 			{/* À chaque visite, tout entre par la droite (voir miloSchool.arrival) ;
@@ -662,7 +669,7 @@ const MiloSchoolYard: React.FC<MiloSchoolYardProps> = ({
 			<Arrive bridge={bridge} timing={ARRIVAL.garden}>
 				<Objects list={school.greenery("jardin")} />
 			</Arrive>
-			{look.snowman && (
+			{look.snowman && !narrow && (
 				<Arrive bridge={bridge} timing={ARRIVAL.garden} sway={SNOWMAN}>
 					<Objects list={[school.solid("bonhomme")]} />
 				</Arrive>
@@ -673,8 +680,8 @@ const MiloSchoolYard: React.FC<MiloSchoolYardProps> = ({
 				<HouseGlows night={night} />
 				<Door school={school} bridge={bridge} night={night} reducedMotion={reducedMotion} />
 			</Arrive>
-			<Arrive bridge={bridge} timing={ARRIVAL.board} sway={BOARD_SWAY}>
-				<MissionsBoard school={school} bridge={bridge} missions={missions} night={night} animate={animate} />
+			<Arrive bridge={bridge} timing={ARRIVAL.board} sway={[board.x, board.z]}>
+				<MissionsBoard school={school} bridge={bridge} spot={board} missions={missions} night={night} animate={animate} />
 			</Arrive>
 			<Arrive bridge={bridge} timing={ARRIVAL.mailbox} sway={MAILBOX_SWAY}>
 				<Mailbox school={school} bridge={bridge} unread={unreadNews} night={night} animate={animate} />

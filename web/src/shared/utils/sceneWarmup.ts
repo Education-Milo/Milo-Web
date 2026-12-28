@@ -18,7 +18,18 @@ type WarmProgram = THREE.WebGLProgram & {
 	isReady?: () => boolean;
 };
 
-const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+export const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+/// Pour découper un long travail : `await pause()` entre deux morceaux rend la
+/// main à l'écran quand la part de cette image est prise, sinon continue
+export function inSlices() {
+	let sliceStart = performance.now();
+	return async () => {
+		if (performance.now() - sliceStart <= SLICE_MS) return;
+		await nextFrame();
+		sliceStart = performance.now();
+	};
+}
 
 /// Ce qui se dessine sous `root`. Les parties masquées sont ignorées (les
 /// accessoires que Milo ne porte pas), sauf avec `hidden`. `root` lui-même peut
@@ -51,15 +62,18 @@ export function compileObjects(
 
 function texturesOf(objects: THREE.Object3D[]) {
 	const textures = new Set<THREE.Texture>();
+	const add = (value: unknown) => {
+		if ((value as THREE.Texture | null)?.isTexture && (value as THREE.Texture).image) textures.add(value as THREE.Texture);
+	};
 	for (const object of objects) {
 		const { material } = object as THREE.Mesh;
 		for (const one of Array.isArray(material) ? material : [material]) {
 			for (const value of Object.values(one)) {
 				/// (les reflets, `envMap`, sont préparés avec les shaders)
-				if ((value as THREE.Texture | null)?.isTexture && value !== (one as THREE.MeshStandardMaterial).envMap) {
-					textures.add(value as THREE.Texture);
-				}
+				if (value !== (one as THREE.MeshStandardMaterial).envMap) add(value);
 			}
+			/// Matières au shader fait main : leurs images sont dans leurs réglages
+			for (const uniform of Object.values((one as THREE.ShaderMaterial).uniforms ?? {})) add(uniform.value);
 		}
 	}
 	return [...textures];
@@ -93,13 +107,10 @@ export async function warmUp({
 		...programs().map((program) => () => void (program.program && program.getUniforms())),
 		...texturesOf(objects).map((texture) => () => gl.initTexture(texture)),
 	];
-	let sliceStart = performance.now();
+	const pause = inSlices();
 	for (const job of jobs) {
-		if (performance.now() - sliceStart > SLICE_MS) {
-			await nextFrame();
-			if (cancelled()) return;
-			sliceStart = performance.now();
-		}
+		await pause();
+		if (cancelled()) return;
 		job();
 	}
 	await nextFrame();

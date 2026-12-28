@@ -4,8 +4,6 @@ import { useReducedMotion } from "framer-motion";
 import { Mail, MessageCircle, Target } from "lucide-react";
 import { ROUTES } from "@shared/constants/routes";
 import {
-	ENTRY_MS,
-	EXIT_MS,
 	createMiloSchoolBridge,
 	inClassroom,
 	schoolScene,
@@ -26,16 +24,17 @@ import {
 	type MiloSchoolContext,
 } from "@features/home/utils/miloSchool.talk";
 import MiloSchoolScene3D from "@features/home/components/miloSchool/MiloSchoolScene3D.component";
-import { homeSeasonLook, resolveHomeNight } from "@features/home/utils/homeTheme";
+import { NARROW_ASPECT, WIDE_ASPECT, likelyNarrow } from "@features/home/components/miloSchool/miloSchool.plan";
+import { homeSeasonLines, resolveHomeNight } from "@features/home/utils/homeTheme";
 import "@features/home/styles/MiloSchool.css";
 import { versioned } from "@shared/utils/assetVersion";
+import { holdBackgroundWork } from "@shared/utils/quietMoment";
 import { isWebGLAvailable } from "@shared/utils/webgl";
 import { IRIS_CLOSE_MS, afterLiveTime, closeIris, irisClosed, openIris } from "@shared/utils/irisTransition";
 
 /// L'accueil de l'élève, en grand : Milo devant sa salle de classe. La porte
 /// mène à la discussion, la pancarte aux missions du jour, la boîte aux
 /// lettres aux actualités.
-
 
 /// Rythme de la bulle
 const LINE_EVERY_MS = 8000;
@@ -48,18 +47,18 @@ const CLOSE_DELAY_MS = 260;
 /// referme sur Milo quand il arrive à la porte ; il l'encadre un instant dans
 /// l'embrasure, puis l'écran devient noir quand il entre, et on change de page
 /// (la salle de classe rouvre le rideau sur son écran de chargement)
-const IRIS_AT_MS = Math.max(0, ENTRY_MS + 80 - IRIS_CLOSE_MS);
+const irisDelay = (entryMs: number) => Math.max(0, entryMs + 80 - IRIS_CLOSE_MS);
 /// Retour de la classe, rideau fermé : si l'école n'est pas prête dans ce
 /// délai (page rechargée en classe…), il se rouvre sur l'affiche d'attente
 const IRIS_WAIT_MS = 600;
-/// En dessous de ce rapport largeur / hauteur, la pancarte et la boîte aux
-/// lettres sortent du cadre : elles deviennent des boutons
-const WIDE_ASPECT = 1.2;
+/// Les portraits de Milo (menu, bulles…) attendent que l'école soit en place :
+/// dessinés pendant qu'elle arrive, ils la faisaient saccader. Attente maximale
+const PORTRAITS_WAIT_MS = 9000;
 /// Marge gardée sous les pieds de Milo, en bas d'écran
 const BOTTOM_MARGIN_PX = 28;
 /// Milo ressort de la classe : la scène prévient quand il est arrivé ; au cas
 /// où elle ne tournerait pas (onglet en arrière-plan…), on n'attend pas plus
-const EXIT_FALLBACK_MS = EXIT_MS * 2.5;
+const EXIT_FALLBACK_MS = 9000;
 /// Posée sur <html> pendant l'entrée en classe : le menu s'efface et la scène
 /// prend tout l'écran (voir Home.css)
 const ENTERING_CLASS = "hp-entering-class";
@@ -143,7 +142,11 @@ const MiloSchoolCard: React.FC<MiloSchoolCardProps> = ({
 	const [webgl, setWebgl] = useState(() => isWebGLAvailable() && !schoolScene.failed);
 	const [loaded, setLoaded] = useState(() => schoolScene.ready || !webgl);
 	const [visible, setVisible] = useState(true);
+	/// Forme de la scène : `wide`, toute la cour est dans le cadre ; sinon la boîte
+	/// aux lettres en sort, et des boutons prennent le relais. `narrow` : la
+	/// pancarte vient tout contre la porte pour rester visible
 	const [wide, setWide] = useState(true);
+	const [narrow, setNarrow] = useState(likelyNarrow);
 	const [night, setNight] = useState(() => resolveHomeNight());
 
 	const [mode, setMode] = useState<Mode>(comingBack ? "exit" : "idle");
@@ -161,11 +164,15 @@ const MiloSchoolCard: React.FC<MiloSchoolCardProps> = ({
 		[firstName, streak, weakSubject, pendingMissions, unreadNews],
 	);
 	/// (plus les phrases de la saison : neige, Noël… cf. homeTheme.ts)
-	const lines = useMemo(() => [...idleLines(talk), ...homeSeasonLook().lines], [talk]);
+	const lines = useMemo(() => [...idleLines(talk), ...homeSeasonLines({ narrow })], [talk, narrow]);
 	/// Au survol de la pancarte ou de la boîte aux lettres, Milo les commente ;
 	/// sinon la bulle suit son fil
 	const hinting = mode === "idle" && (hovered === "missions" || hovered === "mail");
-	const bubbleText = hinting ? (hovered === "missions" ? missionsHint(talk) : mailHint(talk)) : line;
+	/// (espace insécable avant « ? » et « ! » : ils ne passent pas seuls à la ligne)
+	const bubbleText = (hinting ? (hovered === "missions" ? missionsHint(talk) : mailHint(talk)) : line).replace(
+		/ (?=[?!:;])/g,
+		"\u00a0",
+	);
 	const shown = useTypewriter(landed ? bubbleText : "", reducedMotion);
 
 	/* ------------------------------------------------ taille, visibilité, ambiance */
@@ -176,9 +183,12 @@ const MiloSchoolCard: React.FC<MiloSchoolCardProps> = ({
 		/// Écran large ou étroit : la scène recadre, l'interface suit
 		const measure = () => {
 			bridge.bottomPx = BOTTOM_MARGIN_PX;
-			const isWide = card.clientWidth / Math.max(card.clientHeight, 1) >= WIDE_ASPECT;
-			bridge.wide = isWide;
-			setWide(isWide);
+			/// (en entrant en classe, la scène s'élargit sous le menu : rien ne change de place)
+			if (bridge.phase === "entering") return;
+			const aspect = card.clientWidth / Math.max(card.clientHeight, 1);
+			bridge.wide = aspect >= WIDE_ASPECT;
+			setWide(bridge.wide);
+			setNarrow(aspect < NARROW_ASPECT);
 		};
 		const resize = new ResizeObserver(measure);
 		resize.observe(card);
@@ -222,6 +232,11 @@ const MiloSchoolCard: React.FC<MiloSchoolCardProps> = ({
 			bridge.onArrived = null;
 		};
 	}, [bridge]);
+
+	useEffect(() => {
+		if (landed || !webgl) return;
+		return holdBackgroundWork(PORTRAITS_WAIT_MS);
+	}, [landed, webgl]);
 
 	/// Retour de la classe : une fois la scène affichée, Milo ressort en
 	/// marchant ; la scène referme la porte et le ramène à sa place
@@ -351,7 +366,7 @@ const MiloSchoolCard: React.FC<MiloSchoolCardProps> = ({
 				if (mounted.current) navigate(ROUTES.MILO);
 				else openIris();
 			});
-		}, IRIS_AT_MS);
+		}, irisDelay(bridge.entryMs));
 	}, [bridge, loaded, navigate, reducedMotion]);
 
 	const poke = useCallback(() => {
@@ -434,6 +449,7 @@ const MiloSchoolCard: React.FC<MiloSchoolCardProps> = ({
 					reducedMotion={reducedMotion}
 					gaze={!entering && !exiting}
 					night={night}
+					narrow={narrow}
 					missions={missions}
 					unreadNews={unreadNews}
 					onReady={handleReady}
@@ -452,8 +468,8 @@ const MiloSchoolCard: React.FC<MiloSchoolCardProps> = ({
 				</div>
 			</header>
 
-			{/* Raccourcis : visibles sur écran étroit (la pancarte et la boîte
-			    aux lettres sont hors cadre), et toujours atteignables au clavier */}
+			{/* Raccourcis : visibles sur écran étroit (la boîte aux lettres est
+			    hors cadre), et toujours atteignables au clavier */}
 			<nav className="ecl-quick" aria-label="Discussion, missions et actualités">
 				<button
 					type="button"
