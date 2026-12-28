@@ -44,7 +44,7 @@ const MiloAvatar: React.FC<MiloAvatarProps> = ({
 		// Three.js n'est chargé qu'ici, après le premier affichage : la barre
 		// latérale (présente sur toutes les pages) ne l'embarque plus d'office
 		import("@features/my-milo/utils/miloAvatar")
-			.then(({ renderMiloAvatar }) => renderMiloAvatar(names))
+			.then(({ renderMiloAvatar }) => renderMiloAvatar(names, () => cancelled))
 			.then((url) => {
 				if (!cancelled) setSrc(url);
 			})
