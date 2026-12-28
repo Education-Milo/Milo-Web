@@ -244,7 +244,7 @@ const Hero: React.FC = () => {
 								if (scrollToSection(SECTION_IDS.kids)) e.preventDefault();
 							}}
 						>
-							Voir les missions
+							Visiter l'école
 						</a>
 					</div>
 				</div>

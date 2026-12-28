@@ -1,0 +1,376 @@
+/* ==========================================================================
+   FILM — l'école de Milo en arrière-plan plein écran : un hublot s'ouvre dans
+   l'orange du manifeste, le film reste à l'écran le temps d'un défilement,
+   puis la vague crème le recouvre et mène aux bandes
+   ========================================================================== */
+.lp-film {
+	position: relative;
+	isolation: isolate;
+	/* un écran, plus le temps de regarder */
+	height: 175svh;
+	/* mord d'un pixel sur le manifeste : sa hauteur tombe rarement juste, et le
+	   fond crème de la page se verrait entre les deux */
+	margin-top: -1px;
+	/* la couleur sur laquelle se termine le manifeste */
+	background: var(--lp-vermillon);
+}
+
+/* Les mêmes petits points que le manifeste */
+.lp-film::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	background-image: radial-gradient(rgba(255, 255, 255, 0.13) 1.5px, transparent 1.7px);
+	background-size: 28px 28px;
+}
+
+.lp-film__stage {
+	/* rayon du hublot : pendant la montée (svh), puis une fois ouvert (%) */
+	--rise: 43;
+	--open: 58;
+	position: sticky;
+	top: 0;
+	height: 100svh;
+	overflow: hidden;
+}
+
+.lp-film__screen,
+.lp-film__frame,
+.lp-film__ring {
+	position: absolute;
+	inset: 0;
+}
+
+.lp-film__frame {
+	/* le ciel du film, en attendant sa première image */
+	background: linear-gradient(180deg, #55b0ee 0%, #cfeafb 70%, #8cc26b 100%);
+	clip-path: circle(calc(var(--rise) * 1svh + var(--open) * 1%) at 50% 50%);
+}
+
+.lp-film__ring {
+	background: var(--lp-creme);
+	clip-path: circle(calc(var(--rise) * 1svh + var(--open) * 1% + 14px) at 50% 50%);
+}
+
+.lp-film__stage.is-open .lp-film__frame {
+	clip-path: none;
+}
+
+.lp-film__stage.is-open .lp-film__ring {
+	display: none;
+}
+
+.lp-film__video {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	object-position: 50% 42%;
+}
+
+/* Lettres du logo : orange, cerclées de crème, lisibles sur n'importe quelle
+   image. Le titre accompagne le premier plan, puis laisse la place au film. */
+.lp-film__title {
+	position: absolute;
+	z-index: 2;
+	left: var(--lp-gutter);
+	right: var(--lp-gutter);
+	top: clamp(112px, 16svh, 180px);
+	font-size: clamp(2.4rem, 5.6vw, 5.2rem);
+	text-align: center;
+	color: var(--lp-milo);
+	-webkit-text-stroke: 0.2em var(--lp-creme);
+	paint-order: stroke fill;
+	filter: drop-shadow(0 0.06em 0 var(--lp-braise));
+	pointer-events: none;
+	opacity: 0;
+	transform: translateY(-18px);
+	transition: opacity 0.45s ease, transform 0.45s ease;
+}
+
+.lp-film__title.is-on {
+	opacity: 1;
+	transform: none;
+}
+
+/* ---------- Chapitres : la même barre que la navigation du haut ---------- */
+.lp-film__chapters {
+	position: absolute;
+	z-index: 2;
+	left: 50%;
+	bottom: clamp(18px, 4.5svh, 44px);
+	transform: translateX(-50%);
+	/* sans elle, Firefox oublie la largeur des icônes et coupe les noms */
+	width: max-content;
+	display: flex;
+	gap: 4px;
+	margin: 0;
+	padding: 6px;
+	list-style: none;
+	background: var(--lp-surface);
+	border-radius: 999px;
+	box-shadow: 0 5px 0 rgba(120, 52, 16, 0.45);
+}
+
+.lp-film__chapter {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	height: 54px;
+	padding: 0 18px 0 12px;
+	border: 0;
+	border-radius: 999px;
+	overflow: hidden;
+	background: transparent;
+	color: var(--lp-ink);
+	font: inherit;
+	font-weight: 600;
+	line-height: 1.2;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: background-color 0.2s ease;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.lp-film__chapter:hover {
+	background: var(--lp-creme);
+}
+
+.lp-film__chapter.is-on {
+	background: var(--lp-feu-nav);
+	color: #fff;
+}
+
+.lp-film__chapter .lp-e3d {
+	flex: none;
+	width: 34px;
+	height: 34px;
+}
+
+/* Le texte du chapitre se déplie dans l'entrée active */
+.lp-film__text {
+	display: none;
+	padding-left: 11px;
+	border-left: 2px solid rgba(255, 255, 255, 0.45);
+	font-weight: 500;
+}
+
+.lp-film__chapter.is-on .lp-film__text {
+	display: inline;
+}
+
+.lp-film__progress {
+	--p: 0;
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	height: 5px;
+	background: rgba(120, 30, 6, 0.3);
+	opacity: 0;
+}
+
+.lp-film__chapter.is-on .lp-film__progress {
+	opacity: 1;
+}
+
+.lp-film__progress::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: #ffe2a8;
+	transform: scaleX(var(--p));
+	transform-origin: 0 50%;
+	transition: transform 0.26s linear;
+}
+
+.lp-film__toggle {
+	position: absolute;
+	z-index: 2;
+	right: var(--lp-gutter);
+	bottom: calc(clamp(18px, 4.5svh, 44px) + 5px);
+	display: grid;
+	place-items: center;
+	width: 56px;
+	height: 56px;
+	border: 0;
+	border-radius: 50%;
+	background: var(--lp-surface);
+	color: var(--lp-milo);
+	cursor: pointer;
+	box-shadow: 0 5px 0 rgba(120, 52, 16, 0.45);
+	transition: transform 0.15s ease;
+}
+
+.lp-film__toggle:hover {
+	transform: translateY(-2px);
+}
+
+.lp-film :focus-visible {
+	outline: 3px solid var(--lp-braise);
+	outline-offset: 3px;
+}
+
+/* Texte du chapitre : dans sa carte sur grand écran, sous le film sur téléphone */
+.lp-film__caption {
+	display: none;
+}
+
+/* La vague crème monte sur le bas du film et ouvre la suite de la page */
+.lp-film__wave {
+	position: absolute;
+	z-index: 3;
+	left: 0;
+	right: 0;
+	bottom: -1px;
+	pointer-events: none;
+}
+
+.lp-film__wave svg {
+	display: block;
+	width: 100%;
+	height: clamp(40px, 6.4vw, 96px);
+	fill: var(--lp-creme);
+}
+
+/* En dessous, la barre dépliée passerait sur le bouton pause */
+@media (max-width: 1260px) {
+	.lp-film__chapter {
+		gap: 7px;
+		height: 48px;
+		padding: 0 14px 0 9px;
+		font-size: 0.98rem;
+	}
+	.lp-film__chapter .lp-e3d {
+		width: 28px;
+		height: 28px;
+	}
+	.lp-film__chapter.is-on .lp-film__text {
+		display: none;
+	}
+}
+
+/* La barre laisse sa place au bouton pause */
+@media (max-width: 820px) {
+	.lp-film__chapters {
+		left: var(--lp-gutter);
+		transform: none;
+	}
+}
+
+/* Téléphone à l'horizontale : le titre remonte sur le toit, l'enseigne de
+   l'école reste lisible */
+@media (max-width: 960px) and (max-height: 520px) {
+	.lp-film__title {
+		top: 62px;
+		font-size: 2.5rem;
+	}
+}
+
+/* ---------- Téléphone, tablette à la verticale : le film au carré dans une
+   carte, le titre au-dessus (l'inverse de MEDIA_FILM_WIDE, lib/gsap.ts) ---- */
+@media not all and (min-width: 701px) and (min-aspect-ratio: 11/10) {
+	.lp-film {
+		height: auto;
+		padding: 24px var(--lp-gutter) 92px;
+	}
+	.lp-film__stage {
+		position: static;
+		height: auto;
+		overflow: visible;
+		display: grid;
+		gap: 20px;
+	}
+	.lp-film__ring {
+		display: none;
+	}
+	.lp-film__frame {
+		position: relative;
+		inset: auto;
+		aspect-ratio: 1;
+		border: 6px solid var(--lp-creme);
+		border-radius: 30px;
+		overflow: hidden;
+		clip-path: none;
+		box-shadow: 0 8px 0 var(--lp-braise);
+	}
+	.lp-film__video {
+		object-position: 50% 50%;
+	}
+	.lp-film__title,
+	.lp-film__title.is-on {
+		position: static;
+		opacity: 1;
+		transform: none;
+		transition: none;
+		font-size: clamp(2.1rem, 9.4vw, 4rem);
+		color: var(--lp-creme);
+		-webkit-text-stroke: 0;
+	}
+	.lp-film__screen {
+		position: relative;
+		inset: auto;
+		width: min(100%, 58svh);
+		margin: 0 auto;
+	}
+	.lp-film__chapters {
+		position: static;
+		transform: none;
+		justify-content: space-between;
+		width: min(100%, 58svh);
+		box-sizing: border-box;
+		margin: 0 auto;
+		border-radius: 24px;
+	}
+	.lp-film__chapters li {
+		flex: 1;
+	}
+	.lp-film__chapter {
+		flex-direction: column;
+		justify-content: center;
+		gap: 4px;
+		width: 100%;
+		height: 68px;
+		padding: 0 2px 4px;
+		border-radius: 18px;
+		font-size: clamp(0.7rem, 3.5vw, 0.95rem);
+	}
+	.lp-film__chapter .lp-e3d {
+		width: 30px;
+		height: 30px;
+	}
+	.lp-film__toggle {
+		top: 16px;
+		right: 16px;
+		bottom: auto;
+		width: 44px;
+		height: 44px;
+	}
+	.lp-film__caption {
+		display: block;
+		margin: 0;
+		min-height: 1.5em;
+		/* une seule ligne, même à 320 px : la suite de la page ne bouge pas */
+		font-size: clamp(1rem, 5.1vw, 1.12rem);
+		font-weight: 600;
+		text-align: center;
+		color: var(--lp-creme);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) and (min-width: 701px) and (min-aspect-ratio: 11/10) {
+	/* un écran, plus la vague : elle ne mord pas sur les chapitres */
+	.lp-film {
+		height: calc(100svh + clamp(40px, 6.4vw, 96px));
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.lp-film__title,
+	.lp-film__chapter,
+	.lp-film__progress::after {
+		transition: none;
+	}
+}

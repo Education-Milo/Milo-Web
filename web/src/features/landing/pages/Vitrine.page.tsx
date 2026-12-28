@@ -4,8 +4,8 @@ import Navbar from "@features/landing/components/Navbar/Navbar.component";
 import Footer from "@features/landing/components/Footer/Footer.component";
 import Hero from "@features/landing/components/Hero/Hero.component";
 import Manifesto from "@features/landing/components/Manifesto/Manifesto.component";
+import Film from "@features/landing/components/Film/Film.component";
 import Bands from "@features/landing/components/Bands/Bands.component";
-import Missions from "@features/landing/components/Missions/Missions.component";
 import ParentsStack from "@features/landing/components/ParentsStack/ParentsStack.component";
 import FaqPreview from "@features/landing/components/FaqPreview/FaqPreview.component";
 import Pricing from "@features/landing/components/Pricing/Pricing.component";
@@ -17,8 +17,8 @@ import "@features/landing/styles/landing.css";
 import "@features/landing/styles/Vitrine.css";
 
 /// Page d'accueil publique.
-/// L'ordre des sections compte : les sections épinglées (Hero, Manifesto,
-/// Missions) créent leurs ScrollTrigger dans l'ordre de la page.
+/// L'ordre des sections compte : les sections épinglées (Hero, Manifesto)
+/// créent leurs ScrollTrigger dans l'ordre de la page.
 const VitrinePage: React.FC = () => {
 	const root = useRef<HTMLDivElement>(null);
 	const { hash } = useLocation();
@@ -63,8 +63,8 @@ const VitrinePage: React.FC = () => {
 			<main>
 				<Hero />
 				<Manifesto />
+				<Film />
 				<Bands />
-				<Missions />
 				<section className="lp-parents">
 					<div className="lp-wrap">
 						<ParentsStack />

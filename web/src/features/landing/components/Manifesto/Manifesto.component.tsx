@@ -103,11 +103,6 @@ const Manifesto: React.FC = () => {
 					L'accompagnement sur-mesure est un droit, pas un privilège.
 				</div>
 			</div>
-			<div className="lp-manifesto__wave" aria-hidden="true">
-				<svg viewBox="0 0 1440 90" preserveAspectRatio="none">
-					<path d="M0,40 C240,90 480,90 720,55 C960,20 1200,10 1440,45 L1440,90 L0,90 Z" />
-				</svg>
-			</div>
 		</section>
 	);
 };

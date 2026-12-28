@@ -15,8 +15,8 @@ landing/
 		Footer/              # footer partagé par les 3 pages
 		Hero/                # hero + scène 3D (Milo, jouets, fusée) en React Three Fiber
 		Manifesto/           # positionnement, épinglé au scroll
+		Film/                # « Pour les enfants » : le film de l'école de Milo, en plein écran (en carte sur téléphone)
 		Bands/               # bandes défilantes pilotées par la vitesse de scroll
-		Missions/            # missions enfants, carrousel épinglé (desktop)
 		ParentsStack/        # fonctionnalités parents en cartes empilées
 		FaqPreview/          # aperçu de la FAQ
 		Pricing/             # formules d'abonnement
@@ -50,12 +50,17 @@ landing/
 - FAQ et Contact passent par `SubPage` (barre de progression, scroll fluide,
   navbar, footer, panneau clair) et `PageHero` (décor du hero de la Vitrine) :
   une nouvelle page secondaire n'a qu'à fournir son en-tête et son contenu.
-- Les sections épinglées (Hero, Manifesto, Missions) doivent rester dans cet
+- Les sections épinglées (Hero, Manifesto) doivent rester dans cet
   ordre dans la page : leurs ScrollTrigger sont créés dans l'ordre du DOM.
 - Le décollage du Hero et le Manifeste ne sont pas liés à la molette : le
   premier scroll dans la section joue toute l'animation (scroll bloqué le temps
   qu'elle se joue), et la remonter la rejoue à l'envers (`lib/autoPlayPin.ts`).
   Un défilement par lien (navbar, ancre) les traverse sans blocage.
+- Le film (`public/landing/film/`) ne se charge qu'au premier défilement, jamais
+  à l'ouverture de la page, et s'arrête hors de l'écran. Il existe en deux
+  cadrages (large ; carré pour les téléphones et tablettes à la verticale) et
+  deux formats (AV1, sinon H.264). Les débuts de chapitres (`FILM_CHAPTERS`)
+  suivent le montage : à changer en même temps que la vidéo.
 - Les épinglages ne s'activent qu'au-dessus de 961 × 700 px
   (`MEDIA_DESKTOP_PIN`) ; en dessous, les sections défilent normalement.
 - `prefers-reduced-motion` est respecté : pas de Lenis ni d'animation au scroll.

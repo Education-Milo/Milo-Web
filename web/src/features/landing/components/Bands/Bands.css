@@ -4,6 +4,14 @@
 	overflow: hidden;
 }
 
+/* Inclinées, les bandes débordent un peu en haut et en bas sur les grands
+   écrans : on ne les coupe pas, « main » coupe déjà les côtés (Vitrine.css) */
+@supports (overflow-x: clip) {
+	.lp-bands {
+		overflow: visible;
+	}
+}
+
 .lp-bands__band {
 	position: absolute;
 	left: -5%;

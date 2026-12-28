@@ -108,22 +108,6 @@
 	bottom: 9%;
 }
 
-.lp-manifesto__wave {
-	position: absolute;
-	left: 0;
-	right: 0;
-	bottom: -1px;
-	height: 90px;
-	z-index: 3;
-}
-
-.lp-manifesto__wave svg {
-	display: block;
-	width: 100%;
-	height: 100%;
-	fill: var(--lp-creme);
-}
-
 @media (max-width: 640px) {
 	.lp-manifesto {
 		padding: 110px 0 130px;
@@ -136,6 +120,16 @@
 	.lp-manifesto__deco {
 		width: 54px !important;
 		opacity: 0.9;
+	}
+
+	/* Au-dessus et au-dessous du texte, jamais dessus (la timeline les
+	   rapproche de 60 px) */
+	.lp-manifesto__deco--1 {
+		top: 4px;
+	}
+
+	.lp-manifesto__deco--4 {
+		bottom: 10px;
 	}
 
 	.lp-manifesto__deco--2,

@@ -6,6 +6,8 @@
 /* Bloc parents → FAQ → tarifs, sur fond clair aux coins arrondis */
 .lp-parents {
 	position: relative;
+	/* la place des bandes inclinées, juste au-dessus */
+	margin-top: clamp(20px, 3.6vw, 72px);
 	padding: clamp(80px, 11vw, 140px) 0 0;
 	background: var(--lp-surface);
 	border-radius: clamp(36px, 6vw, 72px) clamp(36px, 6vw, 72px) 0 0;

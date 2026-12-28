@@ -58,6 +58,19 @@
 }
 
 /* ---------- Page ---------- */
+/* Bord à bord : la marge du navigateur laissait un liseré blanc à gauche et à
+   droite. Celle du haut reste : le décollage du hero compte sur elle (à zéro,
+   il se lancerait dès l'ouverture de la page). */
+body:has(> #root .lp-root) {
+	margin-inline: 0;
+}
+
+/* Pendant les animations qui bloquent la molette, la barre de défilement
+   disparaît : sa place reste réservée, la page ne saute pas sur le côté */
+html:has(#root .lp-root) {
+	scrollbar-gutter: stable;
+}
+
 .lp-root {
 	background: var(--lp-creme);
 	font-size: 1.0625rem;

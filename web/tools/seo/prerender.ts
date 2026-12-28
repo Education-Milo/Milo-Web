@@ -23,7 +23,7 @@ import {
 	FAQ_CATEGORIES,
 	FAQ_ENTRIES,
 	FAQ_PREVIEW,
-	MISSIONS,
+	KIDS_FEATURES,
 	PARENT_FEATURES,
 	PLANS,
 } from "../../src/features/landing/data/landing.data";
@@ -126,11 +126,9 @@ const bodyFor = (route: SeoRoute): string => {
 <p><strong>Apprendre est un jeu d'enfant.</strong> Milo est une plateforme de révision ludique pour les collégiens, de la 6e à la 3e : un renard en 3D, tuteur bienveillant, explique les cours au tableau, propose des QCM et des exercices sur mesure, des missions du jour et des duels entre amis. Le contenu suit le programme officiel de l'Éducation nationale.</p>
 <p><a href="/register">Rejoindre l'aventure : créer un compte gratuitement</a></p></header>
 <section id="concept"><h2>Toutes les façons de réviser avec Milo</h2>${list(BANDS.flat().map((band) => esc(band.label)))}</section>
-<section id="enfants"><h2>Pour les élèves</h2>${MISSIONS.map(
-				(mission) =>
-					`<article><h3>${esc(`${mission.title} ${mission.highlight}`)}</h3><p>${esc(mission.description)}</p>${list(
-						mission.tags.map((tag) => esc(tag.label)),
-					)}</article>`,
+<section id="enfants"><h2>Pour les élèves</h2>${KIDS_FEATURES.map(
+				(feature) =>
+					`<article><h3>${esc(feature.title)}</h3><p>${esc(feature.description)}</p>${list(feature.tags.map(esc))}</article>`,
 			).join("")}</section>
 <section id="parents"><h2>Pour les parents</h2>${PARENT_FEATURES.map(
 				(feature) => `<article><h3>${esc(feature.title)}</h3><p>${esc(feature.description)}</p></article>`,
@@ -231,7 +229,7 @@ ${SEO_ROUTES.filter((route) => !LEGAL_DOCS.some((doc) => doc.path === route.path
 
 ## Fonctionnalités
 
-${MISSIONS.map((mission) => `- **${mission.title} ${mission.highlight}** : ${mission.description}`).join("\n")}
+${KIDS_FEATURES.map((feature) => `- **${feature.title}** : ${feature.description}`).join("\n")}
 ${PARENT_FEATURES.map((feature) => `- **${feature.title} (parents)** : ${feature.description}`).join("\n")}
 
 ## Tarifs
@@ -251,7 +249,7 @@ ${BANDS.flat()
 	.map((band) => `- ${band.label}`)
 	.join("\n")}
 
-${MISSIONS.map((mission) => `### ${mission.title} ${mission.highlight}\n\n${mission.description}`).join("\n\n")}
+${KIDS_FEATURES.map((feature) => `### ${feature.title}\n\n${feature.description}`).join("\n\n")}
 
 ## Pour les parents
 

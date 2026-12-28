@@ -51,62 +51,47 @@ export const BANDS: { icon: Emoji3DName; label: string }[][] = [
 	],
 ];
 
-export interface Mission {
+export interface FilmChapter {
+	/// Seconde du film où commence ce plan
+	start: number;
 	title: string;
-	highlight: string;
-	description: string;
-	image: string;
-	imageAlt: string;
-	navLabel: string;
-	tags: { icon: Emoji3DName; label: string }[];
-	decor: [Emoji3DName, Emoji3DName, Emoji3DName];
+	text: string;
+	icon: Emoji3DName;
 }
 
-export const MISSIONS: Mission[] = [
+/// Le titre s'efface quand la caméra arrive devant l'école (seconde du film)
+export const FILM_TITLE_END = 3.9;
+
+/// Le film de l'école (public/landing/film), plan par plan
+export const FILM_CHAPTERS: FilmChapter[] = [
+	{ start: 0, title: "L'école", text: "Pousse la porte, Milo t'attend.", icon: "fox" },
+	{ start: 5.78, title: "La classe", text: "Importe tes cours, il te les explique.", icon: "books" },
+	{ start: 9.2, title: "Missions", text: "Trois par jour, et des pièces à gagner.", icon: "bullseye" },
+	{ start: 12.5, title: "Ton style", text: "Habille ton Milo comme tu veux.", icon: "t_shirt" },
+	{ start: 15.7, title: "Podium", text: "Défie tes amis et grimpe dans ta ligue.", icon: "trophy" },
+];
+
+/// Ce que Milo apporte aux élèves, en toutes lettres. Sur la page, c'est le film
+/// qui le montre ; ce texte sert aux pages pré-générées pour Google et les
+/// assistants IA (tools/seo/prerender.ts), qui ne voient pas la vidéo.
+export const KIDS_FEATURES: { title: string; description: string; tags: string[] }[] = [
 	{
-		title: "Apprends à",
-		highlight: "ta façon",
+		title: "Apprends à ta façon",
 		description:
 			"Importe tes propres cours pour que Milo s'adapte à la méthode de ton professeur. Profite d'exercices personnalisés selon tes centres d'intérêt et ta manière d'apprendre. Rentre dans une salle virtuelle avec ton professeur Milo !",
-		image: "/landing/missions/milo_class.png",
-		imageAlt: "Milo t'aide dans tes cours, à ta façon",
-		navLabel: "Apprendre",
-		tags: [
-			{ icon: "books", label: "Import de cours" },
-			{ icon: "brain", label: "Exercices sur mesure" },
-			{ icon: "card_index_dividers", label: "Flashcards" },
-		],
-		decor: ["books", "brain", "light_bulb"],
+		tags: ["Import de cours", "Exercices sur mesure", "Flashcards"],
 	},
 	{
-		title: "Défie tes",
-		highlight: "amis",
+		title: "Défie tes amis",
 		description:
 			"Rien de tel qu'un peu de compétition pour progresser ! Participe à des duels en temps réel, réponds aux quiz quotidiens et grimpe tout en haut de la ligue.",
-		image: "/landing/missions/duel_page.png",
-		imageAlt: "Milo en armure de chevalier pour les duels",
-		navLabel: "Défier",
-		tags: [
-			{ icon: "crossed_swords", label: "Duels en direct" },
-			{ icon: "trophy", label: "Ligues Bronze à Diamant" },
-			{ icon: "bullseye", label: "Quiz quotidiens" },
-		],
-		decor: ["crossed_swords", "trophy", "high_voltage"],
+		tags: ["Duels en direct", "Ligues Bronze à Diamant", "Quiz quotidiens"],
 	},
 	{
-		title: "Ton Milo,",
-		highlight: "ton style",
+		title: "Ton Milo, ton style",
 		description:
 			"Gagne des pièces en réussissant tes quêtes et tes leçons. Utilise-les dans la boutique pour acheter des cosmétiques et personnaliser ton compagnon renard !",
-		image: "/landing/missions/my_milo.png",
-		imageAlt: "Tableau de bord Milo avec missions du jour et coins",
-		navLabel: "Personnaliser",
-		tags: [
-			{ icon: "fox", label: "Mascotte unique" },
-			{ icon: "coin", label: "Système de coins" },
-			{ icon: "t_shirt", label: "Cosmétiques exclusifs" },
-		],
-		decor: ["coin", "money_bag", "t_shirt"],
+		tags: ["Mascotte unique", "Système de coins", "Cosmétiques exclusifs"],
 	},
 ];
 
