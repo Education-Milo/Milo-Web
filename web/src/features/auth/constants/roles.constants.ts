@@ -10,6 +10,8 @@ export interface RoleDefinition {
 	tagline: string;
 	description: string;
 	icon: LucideIcon;
+	/** Milo dans ce rôle : public/landing/milo/milo-<pose>.webp */
+	milo: "eleve" | "parent" | "prof";
 	active: boolean;
 }
 
@@ -22,6 +24,7 @@ export const ROLES: RoleDefinition[] = [
 		description:
 			"Révise en t'amusant, défie tes amis en duel et fais grandir ton Milo.",
 		icon: GraduationCap,
+		milo: "eleve",
 		active: true,
 	},
 	{
@@ -32,6 +35,7 @@ export const ROLES: RoleDefinition[] = [
 		description:
 			"Suivez les progrès de vos enfants et accompagnez-les en toute sérénité.",
 		icon: Users,
+		milo: "parent",
 		active: true,
 	},
 	{
@@ -42,6 +46,7 @@ export const ROLES: RoleDefinition[] = [
 		description:
 			"Accompagne ta classe avec des outils pensés pour l'enseignement.",
 		icon: BookOpenCheck,
+		milo: "prof",
 		active: false,
 	},
 ];

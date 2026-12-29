@@ -5,6 +5,7 @@ import Footer from "@features/landing/components/Footer/Footer.component";
 import Hero from "@features/landing/components/Hero/Hero.component";
 import Manifesto from "@features/landing/components/Manifesto/Manifesto.component";
 import Film from "@features/landing/components/Film/Film.component";
+import AppScreens from "@features/landing/components/AppScreens/AppScreens.component";
 import Bands from "@features/landing/components/Bands/Bands.component";
 import ParentsStack from "@features/landing/components/ParentsStack/ParentsStack.component";
 import FaqPreview from "@features/landing/components/FaqPreview/FaqPreview.component";
@@ -64,6 +65,7 @@ const VitrinePage: React.FC = () => {
 				<Hero />
 				<Manifesto />
 				<Film />
+				<AppScreens />
 				<Bands />
 				<section className="lp-parents">
 					<div className="lp-wrap">

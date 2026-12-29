@@ -1,8 +1,8 @@
 import React, { useRef } from "react";
-import Emoji3D from "@features/landing/ui/Emoji3D.component";
 import { PARENT_FEATURES, SECTION_IDS } from "@features/landing/data/landing.data";
 import { gsap, prefersReducedMotion, useGSAP } from "@features/landing/lib/gsap";
 import { revealTitle, revealUp } from "@features/landing/lib/animations";
+import { versioned } from "@shared/utils/assetVersion";
 import "@features/landing/components/ParentsStack/ParentsStack.css";
 
 /// Fonctionnalités parents en cartes empilées : chaque carte reste collée
@@ -19,11 +19,13 @@ const ParentsStack: React.FC = () => {
 
 			const cards = q(".lp-stack-card");
 			cards.forEach((card, i) => {
-				gsap.fromTo(
-					card.querySelector(".lp-stack-card__art img"),
-					{ rotate: -25, scale: 0.6, y: 60 },
-					{ rotate: 12, scale: 1.08, y: -30, ease: "none", scrollTrigger: { trigger: card, start: "top bottom", end: "bottom top", scrub: true } },
-				);
+				// Milo surgit de derrière le bord du panneau
+				gsap.from(card.querySelector(".lp-stack-card__milo"), {
+					yPercent: 80,
+					duration: 0.9,
+					ease: "back.out(1)",
+					scrollTrigger: { trigger: card, start: "top 78%", toggleActions: "play none none reverse" },
+				});
 				gsap.from(card, {
 					y: 140,
 					rotateX: -18,
@@ -73,7 +75,16 @@ const ParentsStack: React.FC = () => {
 							<p className="lp-lead">{feature.description}</p>
 						</div>
 						<div className="lp-stack-card__art" style={{ "--art": feature.art } as React.CSSProperties}>
-							<Emoji3D name={feature.icon} />
+							<img
+								className="lp-stack-card__milo"
+								src={versioned(`/landing/milo/milo-${feature.milo}.webp`)}
+								alt=""
+								width={960}
+								height={880}
+								loading="lazy"
+								decoding="async"
+								draggable={false}
+							/>
 						</div>
 						<span className="lp-stack-card__shade" aria-hidden="true" />
 					</article>

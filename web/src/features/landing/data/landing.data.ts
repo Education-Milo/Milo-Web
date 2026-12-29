@@ -21,6 +21,7 @@ export const SECTION_IDS = {
 	concept: "concept",
 	manifesto: "manifeste",
 	kids: "enfants",
+	screens: "ecrans",
 	parents: "parents",
 	faq: "faq",
 	pricing: "tarifs",
@@ -95,26 +96,46 @@ export const KIDS_FEATURES: { title: string; description: string; tags: string[]
 	},
 ];
 
-export const PARENT_FEATURES: { title: string; description: string; icon: Emoji3DName; art: string }[] = [
+/// Un vrai écran de l'app. Images : public/landing/ecrans/<id>.webp (ordinateur)
+/// et <id>-tel.webp (téléphone)
+export interface AppScreen {
+	id: string;
+	label: string;
+	text: string;
+	icon: Emoji3DName;
+}
+
+export const APP_SCREENS: AppScreen[] = [
+	{ id: "accueil", label: "Accueil", text: "L'école de Milo : entre en classe, relève tes missions, ouvre ton courrier.", icon: "fox" },
+	{ id: "classe", label: "En classe", text: "Milo écrit la leçon au tableau et te l'explique. Une question ? Il te répond.", icon: "books" },
+	{ id: "quiz", label: "Quiz", text: "Une question, quatre réponses, et la correction tout de suite.", icon: "brain" },
+	{ id: "duel", label: "Duels", text: "Cinq questions face à un ami : le plus rapide gagne.", icon: "crossed_swords" },
+	{ id: "podium", label: "Podium", text: "Toi et tes amis, classés d'après vos duels.", icon: "trophy" },
+	{ id: "tenue", label: "Ton Milo", text: "Chapeau, lunettes, sweat : habille-le avec tes miloros.", icon: "t_shirt" },
+	{ id: "parents", label: "Parents", text: "Côté parents : temps de travail, quiz et points forts de la semaine.", icon: "student" },
+];
+
+/// « milo » : la pose de Milo, public/landing/milo/milo-<nom>.webp
+export const PARENT_FEATURES: { title: string; description: string; milo: string; art: string }[] = [
 	{
 		title: "Suivi des progrès",
 		description:
 			"Gardez un œil sur le classement de votre enfant dans sa ligue et repérez ses points forts.",
-		icon: "bar_chart",
+		milo: "suivi",
 		art: "var(--lp-sable)",
 	},
 	{
 		title: "Planning de révisions",
 		description:
 			"Milo part de son emploi du temps scolaire pour lui proposer des sessions de révision au bon moment.",
-		icon: "spiral_calendar",
+		milo: "planning",
 		art: "linear-gradient(150deg, var(--lp-mandarine), var(--lp-orange))",
 	},
 	{
 		title: "Contrôle parental",
 		description:
 			"Gérez jusqu'à 4 profils enfants et suivez leur activité depuis votre tableau de bord.",
-		icon: "shield",
+		milo: "controle",
 		art: "var(--lp-feu)",
 	},
 ];

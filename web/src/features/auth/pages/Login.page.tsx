@@ -9,16 +9,13 @@ import TextFieldComponent from "@shared/components/TextField.component";
 import { AuthErrorMessage } from "@features/auth/components/AuthErrorMessage.component";
 import { AuthSuccessMessage } from "@features/auth/components/AuthSuccessMessage.component";
 import { AuthHeader } from "@features/auth/components/AuthHeader.component";
+import { AuthMilo } from "@features/auth/components/AuthMilo.component";
 import "@features/auth/styles/AuthShared.css";
 import "@features/auth/styles/Login.css";
 import miloLogo from "/milo-logo.webp";
 import MainButtonComponent from "@shared/components/MainButton.component";
-import { versioned } from "@shared/utils/assetVersion";
 import { preloadMilo } from "@features/my-milo/utils/preloadMilo";
 import TwoFactorStep from "@features/auth/components/TwoFactorStep.component";
-
-/// Milo, à gauche de la carte : il tient la clé de ton espace et te montre le formulaire
-const MILO_LOGIN_IMAGE = versioned("/landing/milo/milo-login.webp");
 
 const Login: React.FC = () => {
 	const {
@@ -57,17 +54,8 @@ const Login: React.FC = () => {
 
 			<main className="auth-main login-main">
 				<div className="login-stage">
-				{/* Milo tend la clé de son espace et présente le formulaire (image décorative) */}
-				<motion.div
-					className="login-milo"
-					aria-hidden="true"
-					initial={{ opacity: 0, x: -40 }}
-					animate={{ opacity: 1, x: 0 }}
-					transition={{ type: "spring", stiffness: 90, damping: 16, delay: 0.15 }}
-				>
-					<img src={MILO_LOGIN_IMAGE} alt="" className="login-milo-img" draggable={false} />
-					<span className="login-milo-shadow" />
-				</motion.div>
+				{/* Milo tend la clé de son espace et présente le formulaire */}
+				<AuthMilo pose="login" />
 				<motion.div
 					className="auth-glass-card login-card"
 					initial={{ opacity: 0, scale: 0.95 }}

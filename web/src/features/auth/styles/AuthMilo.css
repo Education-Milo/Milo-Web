@@ -1,0 +1,119 @@
+/* AuthMilo.css - Milo à côté de la carte (connexion, inscription, mot de passe oublié) */
+
+/* La carte et Milo : la carte reste centrée et ne dépasse jamais l'écran */
+.auth-stage {
+	position: relative;
+	width: 100%;
+	max-width: 562px;
+}
+
+.auth-stage .auth-glass-card {
+	box-sizing: border-box;
+	max-width: none;
+}
+
+/* Milo se tient à gauche de la carte, les pieds au niveau du bas de la carte,
+   le bout des doigts posé sur le bord de la carte (devant elle, sinon le verre
+   dépoli de la carte brouille sa main) */
+.auth-milo {
+	position: absolute;
+	right: calc(100% - 26px);
+	bottom: -6px;
+	height: 500px;
+	aspect-ratio: 736 / 1086;
+	z-index: 7;
+	pointer-events: none;
+	user-select: none;
+}
+
+.auth-milo-img {
+	position: relative;
+	z-index: 1;
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+	transform-origin: 50% 100%;
+	animation: auth-milo-float 4.5s ease-in-out infinite;
+}
+
+/* Ombre douce sous ses pieds */
+.auth-milo-shadow {
+	position: absolute;
+	left: 16%;
+	right: 22%;
+	bottom: 0.4%;
+	height: 22px;
+	border-radius: 50%;
+	background: radial-gradient(closest-side, rgba(94, 46, 18, 0.28), rgba(94, 46, 18, 0));
+	animation: auth-milo-shadow 4.5s ease-in-out infinite;
+}
+
+/* Il se balance tout doucement d'un pied sur l'autre */
+@keyframes auth-milo-float {
+	0%,
+	100% {
+		transform: rotate(-1deg) translateY(0);
+	}
+	50% {
+		transform: rotate(1.2deg) translateY(-4px);
+	}
+}
+@keyframes auth-milo-shadow {
+	0%,
+	100% {
+		transform: scaleX(1);
+		opacity: 1;
+	}
+	50% {
+		transform: scaleX(0.94);
+		opacity: 0.8;
+	}
+}
+
+@media (max-width: 1239px) {
+	.auth-milo {
+		height: 390px;
+	}
+}
+
+/* Pas la place à côté de la carte : Milo s'efface (le logo reste) */
+@media (max-width: 979px) {
+	.auth-milo {
+		display: none;
+	}
+}
+
+/* ------------------------------------------------ Inscription : carte plus large et plus haute */
+
+/* Milo reste en haut de la carte, visible dès l'arrivée */
+.auth-stage--wide {
+	max-width: 662px;
+}
+
+.auth-stage--wide .auth-milo {
+	top: 64px;
+	bottom: auto;
+}
+
+/* Plus la place à côté : il monte sur la carte */
+@media (max-width: 1159px) {
+	.auth-stage--wide .auth-milo {
+		display: block;
+		position: relative;
+		top: auto;
+		right: auto;
+		height: 168px;
+		margin: 0 auto -7px;
+	}
+	.auth-stage--wide .auth-milo-shadow {
+		display: none;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.auth-milo-img,
+	.auth-milo-shadow {
+		animation: none;
+	}
+}

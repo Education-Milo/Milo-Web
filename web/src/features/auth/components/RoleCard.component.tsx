@@ -2,6 +2,7 @@ import React from "react";
 import { motion } from "framer-motion";
 import { ArrowRight, Lock } from "lucide-react";
 import type { RoleDefinition } from "@features/auth/constants/roles.constants";
+import { versioned } from "@shared/utils/assetVersion";
 
 interface RoleCardProps {
 	role: RoleDefinition;
@@ -9,8 +10,6 @@ interface RoleCardProps {
 }
 
 export const RoleCard: React.FC<RoleCardProps> = ({ role, onSelect }) => {
-	const Icon = role.icon;
-
 	return (
 		<motion.button
 			type="button"
@@ -21,9 +20,9 @@ export const RoleCard: React.FC<RoleCardProps> = ({ role, onSelect }) => {
 			whileTap={role.active ? { scale: 0.98 } : undefined}
 			transition={{ type: "spring", stiffness: 300, damping: 20 }}
 		>
-			<div className="role-card-icon">
-				<Icon size={28} />
-			</div>
+			<span className="role-card-milo">
+				<img src={versioned(`/landing/milo/milo-${role.milo}.webp`)} alt="" draggable={false} />
+			</span>
 			<h3 className="role-card-title">{role.title}</h3>
 			<span className="role-card-tagline">
 				{!role.active && <Lock size={12} />}

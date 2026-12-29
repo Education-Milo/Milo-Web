@@ -2,6 +2,7 @@ import React from "react";
 import { motion } from "framer-motion";
 import { Mail, Lock, KeyRound, Clock, ShieldCheck } from "lucide-react";
 import { AuthHeader } from "@features/auth/components/AuthHeader.component";
+import { AuthMilo } from "@features/auth/components/AuthMilo.component";
 import { AuthErrorMessage } from "@features/auth/components/AuthErrorMessage.component";
 import { AuthSuccessMessage } from "@features/auth/components/AuthSuccessMessage.component";
 import CodeInput from "@features/auth/components/CodeInput.component";
@@ -63,6 +64,9 @@ const ForgotPassword: React.FC = () => {
 			<AuthHeader onBack={handleBackToLogin} backLabel="Retour à la connexion" />
 
 			<main className="auth-main login-main">
+				<div className="auth-stage">
+				{/* Milo cherche le mot de passe perdu à la loupe */}
+				<AuthMilo pose="oubli" />
 				<motion.div
 					className="auth-glass-card login-card"
 					initial={{ opacity: 0, scale: 0.95 }}
@@ -266,6 +270,7 @@ const ForgotPassword: React.FC = () => {
 						</>
 					)}
 				</motion.div>
+				</div>
 			</main>
 		</div>
 	);

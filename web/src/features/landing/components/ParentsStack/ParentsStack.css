@@ -44,27 +44,35 @@
 	margin: 1rem 0 0.8rem;
 }
 
+/* Le panneau coupe Milo en bas et sur les côtés ; ses oreilles dépassent en haut.
+   Le disque clair le détache des fonds orange. */
 .lp-stack-card__art {
 	position: relative;
-	overflow: hidden;
-	display: grid;
-	place-items: center;
 	min-height: 260px;
 	border-radius: 30px;
-	background: var(--art);
+	background: radial-gradient(circle at 50% 64%, var(--lp-creme) 0 146px, transparent 147px), var(--art);
+	clip-path: inset(-28px 0 0 round 30px);
 }
 
 .lp-stack-card__art::before {
 	content: "";
 	position: absolute;
 	inset: 0;
+	border-radius: inherit;
 	background-image: radial-gradient(rgba(255, 255, 255, 0.25) 1.5px, transparent 1.7px);
 	background-size: 24px 24px;
 }
 
-.lp-stack-card__art img {
-	position: relative;
-	width: clamp(150px, 18vw, 220px);
+/* 14px de l'image restent cachés sous le bord : le rebond ne montre jamais la coupe */
+.lp-stack-card__milo {
+	position: absolute;
+	left: 0;
+	top: -28px;
+	width: 100%;
+	height: calc(100% + 42px);
+	object-fit: contain;
+	object-position: 50% 100%;
+	user-select: none;
 }
 
 @media (max-width: 960px) {
@@ -80,6 +88,7 @@
 	}
 
 	.lp-stack-card__art {
-		min-height: 180px;
+		min-height: 236px;
+		background: radial-gradient(circle at 50% 66%, var(--lp-creme) 0 108px, transparent 109px), var(--art);
 	}
 }

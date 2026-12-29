@@ -1,7 +1,7 @@
 /// Adresse d'un fichier de public/ avec l'empreinte de son contenu
 /// (« /MiloV22.glb » → « /MiloV22.glb?v=3fa2c1d0 »), calculée par
-/// vite.config.ts pour chaque .glb, chaque image de landing/milo et le film de
-/// landing/film.
+/// vite.config.ts pour chaque .glb, chaque image de landing/milo et de
+/// landing/ecrans, et le film de landing/film.
 ///
 /// Ces fichiers sont mis en cache plusieurs jours par les navigateurs et
 /// gardent le même nom d'un export à l'autre : sans empreinte, un navigateur

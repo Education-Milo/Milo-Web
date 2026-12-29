@@ -63,6 +63,7 @@ const Dashboard: React.FC = () => {
 				<div className="pa-card pa-card--welcome">
 					<ParentEmptyState
 						icon={UserPlus}
+						milo="parent"
 						title="Aucun enfant lié pour l'instant"
 						action={
 							<Link to={ROUTES.PARENT.CHILDREN} className="pa-btn pa-btn--primary">

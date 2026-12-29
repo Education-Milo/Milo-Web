@@ -18,6 +18,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import type { Plugin } from "vite";
 import {
+	APP_SCREENS,
 	BANDS,
 	CONTACT_EMAIL,
 	FAQ_CATEGORIES,
@@ -130,6 +131,9 @@ const bodyFor = (route: SeoRoute): string => {
 				(feature) =>
 					`<article><h3>${esc(feature.title)}</h3><p>${esc(feature.description)}</p>${list(feature.tags.map(esc))}</article>`,
 			).join("")}</section>
+<section id="ecrans"><h2>Fais le tour de l'app</h2>${list(
+				APP_SCREENS.map((screen) => `<strong>${esc(screen.label)}</strong> : ${esc(screen.text)}`),
+			)}</section>
 <section id="parents"><h2>Pour les parents</h2>${PARENT_FEATURES.map(
 				(feature) => `<article><h3>${esc(feature.title)}</h3><p>${esc(feature.description)}</p></article>`,
 			).join("")}</section>

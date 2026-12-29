@@ -264,6 +264,14 @@ h1.pa-title {
 	color: var(--milo-braise);
 }
 
+.pa-empty-milo {
+	width: 200px;
+	max-width: 60%;
+	aspect-ratio: 736 / 1086;
+	margin-bottom: 8px;
+	user-select: none;
+}
+
 .pa-empty-title {
 	margin: 0;
 	font-size: 1.1rem;

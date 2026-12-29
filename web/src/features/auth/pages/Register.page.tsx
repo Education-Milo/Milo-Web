@@ -5,6 +5,7 @@ import { useRegisterForm } from "@features/auth/hooks/useRegisterForm";
 import TextField from "@shared/components/TextField.component";
 import { AuthErrorMessage } from "@features/auth/components/AuthErrorMessage.component";
 import { AuthHeader } from "@features/auth/components/AuthHeader.component";
+import { AuthMilo } from "@features/auth/components/AuthMilo.component";
 import { StepProgress } from "@features/auth/components/StepProgress.component";
 import "@features/auth/styles/AuthShared.css";
 import "@features/auth/styles/Register.css";
@@ -57,6 +58,8 @@ const Register: React.FC = () => {
 			<main className="auth-main">
 				<StepProgress steps={isParent ? PARENT_STEPS : STEPS} currentStep={1} />
 
+				<div className="auth-stage auth-stage--wide">
+				<AuthMilo pose={isParent ? "parent" : "eleve"} />
 				<motion.div
 					className="auth-glass-card"
 					initial={{ opacity: 0, scale: 0.95 }}
@@ -182,6 +185,7 @@ const Register: React.FC = () => {
 						</div>
 					</div>
 				</motion.div>
+				</div>
 			</main>
 		</div>
 	);
