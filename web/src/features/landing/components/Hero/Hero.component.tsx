@@ -13,10 +13,46 @@ import "@features/landing/components/Hero/Hero.css";
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /// Durée du décollage (s), joué d'un coup dès le premier scroll
-const HERO_LAUNCH_DURATION = 2.8;
+const HERO_LAUNCH_DURATION = 3.1;
 
-/// Nuages de fumée laissés au sol par la fusée : décalage horizontal (px)
-const SMOKE_PUFFS = [-150, -80, 0, 80, 150];
+/// Dans la timeline : la fusée quitte le sol, puis sort de l'écran
+const LIFT_OFF = 0.56;
+const FLIGHT = 0.36;
+
+/// Nuages soufflés au sol : décalage (px, vers le haut en négatif) et taille
+const GROUND_PUFFS = [
+	{ x: 0, y: 8, size: 170 },
+	{ x: -96, y: 2, size: 150 },
+	{ x: 98, y: 4, size: 156 },
+	{ x: -182, y: 20, size: 124 },
+	{ x: 186, y: 18, size: 118 },
+	{ x: -54, y: -34, size: 116 },
+	{ x: 58, y: -30, size: 122 },
+	{ x: -250, y: 34, size: 80 },
+	{ x: 252, y: 34, size: 86 },
+];
+/// Colonne de nuages laissée par la fusée : hauteur en part du vol, décalage
+/// (px) et taille. C'est d'elle que sort « En route pour l'aventure ! ».
+const COLUMN_PUFFS = [
+	{ at: 0.055, x: 26, size: 158 },
+	{ at: 0.1, x: -34, size: 164 },
+	{ at: 0.145, x: 32, size: 152 },
+	{ at: 0.19, x: -28, size: 166 },
+	{ at: 0.235, x: 36, size: 150 },
+	{ at: 0.28, x: -30, size: 156 },
+	{ at: 0.325, x: 28, size: 140 },
+	{ at: 0.37, x: -22, size: 128 },
+];
+
+/// Traits de vitesse : place dans l'écran (%), longueur (vh)
+const SPEED_LINES = [
+	{ left: 9, length: 22 },
+	{ left: 21, length: 14 },
+	{ left: 33, length: 26 },
+	{ left: 65, length: 18 },
+	{ left: 76, length: 28 },
+	{ left: 90, length: 16 },
+];
 
 /// Bulle de Milo : les phrases s'écrivent puis s'effacent en boucle
 function useTypedLines(lines: string[], enabled: boolean) {
@@ -133,38 +169,70 @@ const Hero: React.FC = () => {
 					const r = stage.getBoundingClientRect();
 					return window.innerWidth / 2 - (r.left + r.width / 2);
 				};
-				// Assez haut pour que la fusée et sa traînée sortent de l'écran
-				const flyAway = () => -(window.innerHeight + stage.offsetHeight * 2.2);
+				// Assez haut pour que la fusée et sa flamme sortent de l'écran
+				const flyAway = () => -(window.innerHeight + stage.offsetHeight * 1.25);
+				const ground = q(".lp-hero__puff--ground");
+				const column = q(".lp-hero__puff--column");
 
 				const launch = gsap
 					.timeline({ defaults: { ease: "none" } })
 					// La 3D suit la timeline, pas le scroll brut
-					.fromTo(heroState, { progress: 0 }, { progress: 1, duration: 0.45 }, 0)
+					.fromTo(heroState, { progress: 0 }, { progress: 1, duration: 0.24 }, 0)
 					.to(q(".lp-hero__copy"), { xPercent: -40, opacity: 0, ease: "power2.in", duration: 0.3 }, 0)
 					.fromTo(q(".lp-hero__bubble"), { scale: 1, opacity: 1, rotate: 0 }, { scale: 0, opacity: 0, rotate: -25, duration: 0.2, ease: "power2.in" }, 0)
 					.fromTo(q(".lp-hero__orbit"), { scale: 1, opacity: 1 }, { scale: 1.8, opacity: 0, duration: 0.3 }, 0)
 					.to(q(".lp-hero__scroll-cue, .lp-hero__floats"), { opacity: 0, y: -80, duration: 0.15 }, 0)
-					.to(stage, { x: toCenter, duration: 0.35, ease: "power2.inOut" }, 0.05)
-					.to(q(".lp-hero__milo"), { scale: 1.12, duration: 0.25, ease: "power1.inOut" }, 0.1)
-					.fromTo(sun, { scale: 1 }, { scale: sunScale, duration: 0.4, ease: "power2.in" }, 0.2)
-					// Allumage : les réacteurs sortent, la fusée tremble et s'élève un peu
-					.fromTo(heroState, { launch: 0 }, { launch: 0.3, duration: 0.17, ease: "power1.in" }, 0.3)
-					// Décollage : la scène 3D entière s'envole, une traînée de feu derrière
-					.to(heroState, { launch: 1, duration: 0.4 }, 0.47)
-					.to(q(".lp-hero__milo"), { y: flyAway, rotate: 4, duration: 0.4, ease: "power2.in" }, 0.47)
-					.fromTo(q(".lp-hero__trail"), { scaleY: 0, opacity: 0 }, { scaleY: 1, opacity: 1, duration: 0.18, ease: "power2.out" }, 0.47)
+					.to(stage, { x: toCenter, duration: 0.33, ease: "power2.inOut" }, 0.05)
+					.to(q(".lp-hero__milo"), { scale: 1.2, duration: 0.2, ease: "power1.inOut" }, 0.26)
+					.fromTo(sun, { scale: 1 }, { scale: sunScale, duration: 0.4, ease: "power2.in" }, 0.22)
+					// La fusée pousse sous Milo, tousse, puis s'allume (cf. HeroRocket)
+					.fromTo(heroState, { launch: 0 }, { launch: 0.3, duration: LIFT_OFF - 0.26 }, 0.26)
+					// Le souffle du moteur gonfle les nuages au sol
 					.fromTo(
-						q(".lp-hero__smoke i"),
-						{ scale: 0, opacity: 0, x: 0 },
-						{ scale: 1, opacity: 0.95, x: (i) => SMOKE_PUFFS[i], duration: 0.14, stagger: 0.012, ease: "power2.out" },
-						0.47,
+						ground,
+						{ scale: 0, x: 0, y: 30 },
+						{
+							scale: 1,
+							x: (i) => GROUND_PUFFS[i].x,
+							y: (i) => GROUND_PUFFS[i].y,
+							duration: 0.13,
+							stagger: 0.008,
+							ease: "back.out(1.6)",
+						},
+						LIFT_OFF - 0.07,
 					)
-					.to(q(".lp-hero__smoke i"), { opacity: 0, scale: 1.5, y: -40, duration: 0.24, ease: "power1.in" }, 0.64)
-					// Le dégradé plein écran prend le relais du soleil (fondu, sans redimensionner)
-					.fromTo(q(".lp-hero__fill"), { opacity: 0 }, { opacity: 1, duration: 0.1 }, 0.56)
-					.fromTo(sun, { opacity: 1 }, { opacity: 0, duration: 0.1, immediateRender: false }, 0.56)
-					.fromTo(q(".lp-hero__portal"), { opacity: 0, scale: 0.4, rotate: -6 }, { opacity: 1, scale: 1, rotate: 0, duration: 0.22, ease: "back.out(2)" }, 0.62)
-					.to(q(".lp-hero__portal"), { opacity: 0, yPercent: -40, scale: 1.1, duration: 0.14, ease: "power2.in" }, 0.9);
+					// Envol : lent au départ, puis de plus en plus vite
+					.to(heroState, { launch: 1, duration: FLIGHT }, LIFT_OFF)
+					.to(q(".lp-hero__milo"), { y: flyAway, duration: FLIGHT, ease: "power2.in" }, LIFT_OFF)
+					.to(q(".lp-hero__milo"), { rotate: -3, duration: 0.13, ease: "sine.inOut" }, LIFT_OFF)
+					.to(q(".lp-hero__milo"), { rotate: 5, duration: FLIGHT - 0.13, ease: "sine.inOut" }, LIFT_OFF + 0.13)
+					.fromTo(
+						q(".lp-hero__speed i"),
+						{ y: "-40vh" },
+						{ y: "125vh", duration: 0.17, stagger: { each: 0.035, from: "random" }, ease: "power1.in" },
+						LIFT_OFF + 0.08,
+					);
+				// Chaque nuage naît là où passe la fusée (même courbe que son envol),
+				// puis la colonne s'ouvre et laisse la place au texte
+				COLUMN_PUFFS.forEach(({ at, x }, i) => {
+					const born = LIFT_OFF + FLIGHT * Math.cbrt(at) + 0.01;
+					launch
+						.fromTo(
+							column[i],
+							{ scale: 0, x: x * 0.3, y: () => flyAway() * at },
+							{ scale: 1, x, y: () => flyAway() * at, duration: 0.07, ease: "back.out(1.8)" },
+							born,
+						)
+						.to(column[i], { scale: 0, x: x * 6, duration: 0.1, ease: "power2.in" }, Math.max(born + 0.06, 0.78 + i * 0.01));
+				});
+				launch
+					.to(ground, { scale: 0, x: (i) => GROUND_PUFFS[i].x * 1.7, duration: 0.14, stagger: 0.006, ease: "power2.in" }, 0.8)
+					// Le dégradé plein écran prend le relais du soleil : posé derrière lui
+					// quand il couvre l'écran, il se découvre sans que la couleur pâlisse
+					.set(q(".lp-hero__fill"), { opacity: 1 }, 0.62)
+					.fromTo(sun, { opacity: 1 }, { opacity: 0, duration: 0.1, immediateRender: false }, 0.62)
+					.fromTo(q(".lp-hero__portal"), { opacity: 0, scale: 0.4, rotate: -6 }, { opacity: 1, scale: 1, rotate: 0, duration: 0.18, ease: "back.out(2)" }, 0.88)
+					.to(q(".lp-hero__portal"), { opacity: 0, yPercent: -40, scale: 1.1, duration: 0.13, ease: "power2.in" }, 1.13);
 
 				// Le décollage se joue en entier dès le premier coup de molette
 				const stopLaunch = autoPlayPin(launch, {
@@ -183,8 +251,18 @@ const Hero: React.FC = () => {
 				};
 			});
 
-			/* ---------- Mobile : sortie simple, sans épinglage ---------- */
+			/* ---------- Téléphone, petit écran : le même décollage, au rythme du doigt ---------- */
 			mm.add(MEDIA_NO_PIN, () => {
+				const stage = q<HTMLElement>(".lp-hero__stage")[0];
+				const ground = q(".lp-hero__puff--ground");
+				// Il commence quand Milo est bien visible, au milieu de l'écran
+				const hero = root.current as HTMLElement;
+				const fromTop = stage.getBoundingClientRect().top - hero.getBoundingClientRect().top;
+				const center = fromTop + stage.offsetHeight / 2;
+				const start = gsap.utils.clamp(0.06, 0.4, (center - window.innerHeight * 0.55) / hero.offsetHeight);
+				const liftOff = start + 0.2;
+				// Écran étroit : les nuages restent près de la fusée
+				const spread = Math.min(1, stage.offsetWidth / 580);
 				gsap.timeline({
 					defaults: { ease: "none" },
 					scrollTrigger: {
@@ -195,12 +273,29 @@ const Hero: React.FC = () => {
 						onUpdate: (self) => self.progress > 0 && finishIntro(),
 					},
 				})
-					.fromTo(heroState, { progress: 0 }, { progress: 1 }, 0)
-					.to(q(".lp-hero__stage"), { scale: 0.85, yPercent: 10 }, 0)
-					.fromTo(q(".lp-hero__bubble"), { scale: 1, opacity: 1 }, { scale: 0, opacity: 0, duration: 0.5 }, 0);
+					.fromTo(heroState, { progress: 0 }, { progress: 1, duration: start + 0.1 }, 0)
+					.fromTo(q(".lp-hero__bubble"), { scale: 1, opacity: 1 }, { scale: 0, opacity: 0, duration: 0.1 }, start)
+					.fromTo(heroState, { launch: 0 }, { launch: 0.3, duration: liftOff - start }, start)
+					.fromTo(
+						ground,
+						{ scale: 0, x: 0, y: 24 },
+						{
+							scale: spread * 0.9,
+							x: (i) => GROUND_PUFFS[i].x * spread,
+							y: (i) => GROUND_PUFFS[i].y * spread,
+							duration: 0.12,
+							stagger: 0.006,
+							ease: "power2.out",
+						},
+						liftOff - 0.07,
+					)
+					.to(heroState, { launch: 1, duration: 1 - liftOff }, liftOff)
+					.to(q(".lp-hero__milo"), { y: () => -window.innerHeight * 0.95, rotate: 4, duration: 1 - liftOff, ease: "power1.in" }, liftOff)
+					.to(ground, { scale: 0, x: (i) => GROUND_PUFFS[i].x * spread * 1.6, duration: 0.2, stagger: 0.008, ease: "power1.in" }, liftOff + 0.14);
 
 				return () => {
 					heroState.progress = 0;
+					heroState.launch = 0;
 				};
 			});
 		},
@@ -223,6 +318,11 @@ const Hero: React.FC = () => {
 
 			{/* Dégradé de la charte, plein écran : relie le hero au manifeste */}
 			<div className="lp-hero__fill" aria-hidden="true" />
+			<div className="lp-hero__speed" aria-hidden="true">
+				{SPEED_LINES.map(({ left, length }) => (
+					<i key={left} style={{ left: `${left}%`, height: `${length}vh` }} />
+				))}
+			</div>
 
 			<div className="lp-wrap lp-hero__grid">
 				<div className="lp-hero__copy">
@@ -258,12 +358,14 @@ const Hero: React.FC = () => {
 					</div>
 					<div className="lp-hero__sun" aria-hidden="true" />
 					<div className="lp-hero__smoke" aria-hidden="true">
-						{SMOKE_PUFFS.map((x) => (
-							<i key={x} />
+						{COLUMN_PUFFS.map(({ at, size }) => (
+							<i key={at} className="lp-hero__puff lp-hero__puff--column" style={{ width: size, height: size }} />
+						))}
+						{GROUND_PUFFS.map(({ x, size }) => (
+							<i key={x} className="lp-hero__puff lp-hero__puff--ground" style={{ width: size, height: size }} />
 						))}
 					</div>
 					<div className="lp-hero__milo">
-						<span className="lp-hero__trail" aria-hidden="true" />
 						<HeroScene3D reducedMotion={reducedMotion} onReady={onSceneReady} />
 					</div>
 					<HeroBubble enabled={!reducedMotion} />

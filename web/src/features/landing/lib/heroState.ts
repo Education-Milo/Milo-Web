@@ -12,3 +12,8 @@ export const heroState = {
 	pointerX: 0,
 	pointerY: 0,
 };
+
+/// Place libre autour de Milo, en part de la toile 3D (-1 bord gauche ou bas,
+/// 1 bord droit ou haut) : entre le texte du hero et le bord de l'écran. Les
+/// jouets s'y rangent, sans jamais être coupés ni passer sur le texte.
+export const heroBounds = { left: -1, right: 1, bottom: -1, top: 1 };

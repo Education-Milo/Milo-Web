@@ -27,6 +27,14 @@ const BASE_ROTATION_Y = -0.3;
 /// Animations jouées au clic sur Milo
 const CLICK_CLIPS = ["Hello", "HatLook", "Explaining", "Thinking"];
 
+/// Le décollage : deux moments du clip « Arrival », réglés sur heroState.launch
+/// (et non joués), pour rester calés sur la fusée dans les deux sens. D'abord
+/// il plie les genoux et cherche son équilibre, puis il lève les bras.
+const LAUNCH_CLIP = "Arrival";
+const BRACE = { from: 0.72, to: 1.45 };
+const CHEER = { from: 0.3, to: 0.52 };
+const ramp = (v: number, from: number, to: number) => THREE.MathUtils.smoothstep(v, from, to);
+
 /// Zone de survol de Milo : l'enveloppe convexe de ce qui est affiché (corps,
 /// toque) dans sa pose courante, exprimée dans le repère de `pivot`. Quelques
 /// centaines de triangles fixes au lieu des ~50 000 triangles animés du modèle.
@@ -78,11 +86,43 @@ const HeroMilo: React.FC<HeroMiloProps> = ({ reducedMotion, onReady }) => {
 		return copy;
 	}, [source]);
 
+	const current = useRef<THREE.AnimationAction | null>(null);
+	/// Avant useAnimations : le mixer applique cette pose dans la même image
+	const ride = useRef<{ brace: THREE.AnimationAction; cheer: THREE.AnimationAction } | null>(null);
+	const riding = useRef(false);
+	useFrame(() => {
+		if (!ride.current) return;
+		const { launch } = heroState;
+		const active = !reducedMotion && launch > 0.0001;
+		if (!active && !riding.current) return;
+		const { brace, cheer } = ride.current;
+		if (!active) {
+			brace.stop();
+			cheer.stop();
+			current.current?.setEffectiveWeight(1);
+			riding.current = false;
+			return;
+		}
+		if (!riding.current) {
+			riding.current = true;
+			for (const action of [brace, cheer]) {
+				action.reset().play();
+				action.paused = true;
+			}
+		}
+		const weight = ramp(launch, 0, 0.07);
+		const joy = ramp(launch, 0.34, 0.5);
+		brace.time = THREE.MathUtils.lerp(BRACE.from, BRACE.to, THREE.MathUtils.clamp(launch / 0.36, 0, 1));
+		cheer.time = THREE.MathUtils.lerp(CHEER.from, CHEER.to, THREE.MathUtils.clamp((launch - 0.34) / 0.6, 0, 1));
+		brace.setEffectiveWeight(weight * (1 - joy));
+		cheer.setEffectiveWeight(weight * joy);
+		current.current?.setEffectiveWeight(1 - weight);
+	});
+
 	const { actions, mixer } = useAnimations(animations, group);
 	// La tête et les yeux suivent le curseur. Appelé après useAnimations : le
 	// regard s'ajoute à la pose que le mixer vient d'appliquer.
 	useMiloGaze(scene, !reducedMotion);
-	const current = useRef<THREE.AnimationAction | null>(null);
 	const drag = useRef<{ x: number; startX: number } | null>(null);
 	const spin = useRef(0);
 
@@ -134,6 +174,15 @@ const HeroMilo: React.FC<HeroMiloProps> = ({ reducedMotion, onReady }) => {
 		mixer.update(0);
 		scene.visible = true;
 
+		// Deux lectures du même clip, mélangées par la fusée
+		const launchClip = findAction(actions, LAUNCH_CLIP)?.getClip();
+		if (launchClip && group.current) {
+			ride.current = {
+				brace: mixer.clipAction(launchClip.clone(), group.current),
+				cheer: mixer.clipAction(launchClip.clone(), group.current),
+			};
+		}
+
 		// Zone de survol calculée une fois, sur la première pose affichée
 		const hull = pivot.current ? buildHitboxGeometry(scene, pivot.current) : null;
 		if (hull && hitbox.current) hitbox.current.geometry = hull;
@@ -142,6 +191,8 @@ const HeroMilo: React.FC<HeroMiloProps> = ({ reducedMotion, onReady }) => {
 		return () => {
 			mixer.removeEventListener("finished", onFinished);
 			mixer.stopAllAction();
+			ride.current = null;
+			riding.current = false;
 			hull?.dispose();
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- lancé une seule fois par scène

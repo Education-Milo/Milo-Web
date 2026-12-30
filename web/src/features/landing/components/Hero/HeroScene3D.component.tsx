@@ -7,7 +7,7 @@ import { cameraDistanceFor } from "@features/my-milo/utils/miloModel";
 import HeroMilo from "@features/landing/components/Hero/HeroMilo.component";
 import HeroToys, { Pedestal } from "@features/landing/components/Hero/HeroToys.component";
 import LaunchRig from "@features/landing/components/Hero/HeroRocket.component";
-import { heroState } from "@features/landing/lib/heroState";
+import { heroBounds, heroState } from "@features/landing/lib/heroState";
 
 /// Focale et cadrage : la toile déborde du cadre (136 % × 120 %), on cadre
 /// donc plus large pour que Milo garde sa taille et que les jouets respirent.
@@ -42,6 +42,42 @@ const SceneRoot: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 		ref.current.rotation.x += (heroState.pointerY * 0.08 - ref.current.rotation.x) * 0.05;
 	});
 	return <group ref={ref}>{children}</group>;
+};
+
+/// Marge entre les jouets et le bord de l'écran ou le texte (px)
+const EDGE_MARGIN = 10;
+
+/// Position dans la section, sans les transforms de GSAP (elles faussent
+/// getBoundingClientRect pendant le décollage)
+function offsetLeftIn(element: HTMLElement, section: HTMLElement) {
+	let left = 0;
+	for (let el: HTMLElement | null = element; el && el !== section; el = el.offsetParent as HTMLElement | null) {
+		left += el.offsetLeft;
+	}
+	return left;
+}
+
+/// Mesure la place libre autour de Milo, à chaque changement de taille
+const FreeSpace: React.FC<{ wrapper: React.RefObject<HTMLDivElement | null> }> = ({ wrapper }) => {
+	const size = useThree((state) => state.size);
+	useEffect(() => {
+		const canvas = wrapper.current;
+		const section = canvas?.closest<HTMLElement>(".lp-hero");
+		if (!canvas || !section || !canvas.offsetWidth) return;
+		const width = canvas.offsetWidth;
+		const start = offsetLeftIn(canvas, section);
+		let min = EDGE_MARGIN;
+		// Côte à côte avec le texte : les jouets restent de leur côté
+		const copy = section.querySelector<HTMLElement>(".lp-hero__copy");
+		if (copy) {
+			const copyEnd = offsetLeftIn(copy, section) + copy.offsetWidth;
+			if (copyEnd < start + width / 2) min = copyEnd + EDGE_MARGIN;
+		}
+		const toCanvas = (x: number) => ((x - start) / width) * 2 - 1;
+		heroBounds.left = Math.max(-1, toCanvas(min));
+		heroBounds.right = Math.min(1, toCanvas(section.offsetWidth - EDGE_MARGIN));
+	}, [size, wrapper]);
+	return null;
 };
 
 interface HeroScene3DProps {
@@ -80,6 +116,7 @@ const HeroScene3D: React.FC<HeroScene3DProps> = ({ reducedMotion, onReady }) => 
 				onPointerMissed={() => (document.body.style.cursor = "")}
 			>
 				<StudioEnvironment />
+				<FreeSpace wrapper={wrapper} />
 				<ambientLight intensity={1.3} color="#fff1e2" />
 				<hemisphereLight args={["#ffffff", "#c4693a", 0.6]} />
 				<directionalLight position={[3, 5, 4]} intensity={2.2} color="#fffaf3" />

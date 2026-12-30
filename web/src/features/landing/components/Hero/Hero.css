@@ -143,8 +143,8 @@
 
 .lp-hero__orbit i:nth-child(2) {
 	left: auto;
-	right: 12%;
-	top: 8%;
+	right: 15%;
+	top: 11%;
 	width: 10px;
 	height: 10px;
 	background: var(--lp-foret);
@@ -164,40 +164,46 @@
 	will-change: transform;
 }
 
-/* Fumée du décollage, laissée au sol sous la fusée */
+/* Nuages du décollage, laissés derrière la fusée. Pleins et ombrés comme des
+   jouets : ils gonflent et se dégonflent, sans fondu ni flou à recalculer. */
 .lp-hero__smoke {
 	position: absolute;
 	left: 50%;
-	top: 86%;
+	top: 88%;
 	z-index: 1;
+	width: 0;
+	height: 0;
+	display: grid;
+	/* Case de taille nulle : chaque nuage est centré dessus */
+	grid-template: 0 / 0;
+	place-items: center;
 	pointer-events: none;
 }
 
-.lp-hero__smoke i {
-	position: absolute;
-	left: -60px;
-	top: -60px;
-	width: 120px;
-	height: 120px;
+.lp-hero__puff {
+	grid-area: 1 / 1;
 	border-radius: 50%;
-	background: radial-gradient(circle at 40% 35%, #fff 0%, var(--lp-creme) 55%, rgba(246, 235, 223, 0) 72%);
-	opacity: 0;
-	will-change: transform, opacity;
+	background: radial-gradient(circle at 42% 30%, #fff 0%, #fffaf3 34%, var(--lp-creme) 58%, var(--lp-sable) 100%);
+	transform: scale(0);
 }
 
-/* Traînée de feu sous la fusée : suit Milo pendant l'envol */
-.lp-hero__trail {
+/* Traits de vitesse pendant l'envol */
+.lp-hero__speed {
 	position: absolute;
-	left: 42%;
-	width: 16%;
-	top: 90%;
-	height: 110%;
-	border-radius: 999px 999px 40% 40%;
-	background: linear-gradient(180deg, #fff6d6 0%, var(--milo-pompon) 18%, var(--lp-mandarine) 45%, rgba(244, 146, 42, 0) 100%);
-	filter: blur(6px);
-	transform-origin: 50% 0;
-	opacity: 0;
+	inset: 0 0 auto;
+	height: 100vh;
+	z-index: 0;
+	overflow: hidden;
 	pointer-events: none;
+}
+
+.lp-hero__speed i {
+	position: absolute;
+	top: 0;
+	width: 6px;
+	border-radius: 99px;
+	background: linear-gradient(180deg, rgba(246, 235, 223, 0), rgba(246, 235, 223, 0.75));
+	transform: translateY(-40vh);
 }
 
 /* La toile déborde du cadre pour laisser flotter les jouets */

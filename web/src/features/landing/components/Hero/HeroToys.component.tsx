@@ -3,12 +3,13 @@ import { useFrame } from "@react-three/fiber";
 import { RoundedBox } from "@react-three/drei";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { heroState } from "@features/landing/lib/heroState";
+import { heroBounds, heroState } from "@features/landing/lib/heroState";
 import HeroContactShadow from "@features/landing/components/Hero/HeroContactShadow.component";
 
 /// Jouets 3D procéduraux qui flottent autour de Milo (palette de la charte).
-/// Ils suivent la souris, tournent plus vite au survol, puis s'écartent et
-/// s'effacent quand on quitte le hero (heroState.progress).
+/// Ils suivent la souris, tournent plus vite au survol, et se rangent quand on
+/// quitte le hero (heroState.progress). Ils tiennent toujours dans la place
+/// libre autour de Milo (heroBounds), quelle que soit la taille de l'écran.
 
 const C = {
 	creme: "#F6EBDF",
@@ -232,19 +233,44 @@ interface FloatingToyProps {
 	position: [number, number, number];
 	spin: [number, number, number];
 	rotation?: [number, number, number];
+	/// Balancement autour de z, au lieu d'un tour complet (rad)
+	sway?: number;
 	scale?: number;
+	/// Place prise autour de son centre quand il tourne, à l'échelle 1 : [x, y]
+	reach: [number, number];
 	phase: number;
 	reducedMotion: boolean;
 	children: React.ReactNode;
 }
 
-/// Mouvement commun : flottaison, parallaxe souris, écartement au scroll
-const FloatingToy: React.FC<FloatingToyProps> = ({ position, spin, rotation, scale = 1, phase, reducedMotion, children }) => {
+/// Amplitudes de la flottaison et de la parallaxe
+const FLOAT = 0.07;
+const parallaxX = (z: number) => 0.15 + z * 0.3;
+const parallaxY = (z: number) => 0.1 + z * 0.2;
+/// Largeur libre pour laquelle les jouets sont dessinés (unités monde)
+const FULL_WIDTH = 3.4;
+const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+
+/// Mouvement commun : flottaison, parallaxe souris, puis chacun se range d'une
+/// pirouette quand Milo décolle. La place libre (heroBounds) dépend de l'écran :
+/// le jouet s'en rapproche, et rapetisse un peu sur un écran étroit, sans
+/// jamais dépasser.
+const FloatingToy: React.FC<FloatingToyProps> = ({
+	position,
+	spin,
+	rotation,
+	sway = 0,
+	scale = 1,
+	reach,
+	phase,
+	reducedMotion,
+	children,
+}) => {
 	const ref = useRef<THREE.Group>(null);
 	const boost = useRef(0);
 	const intro = useRef(0);
 
-	useFrame((state, delta) => {
+	useFrame(({ camera, clock }, delta) => {
 		const object = ref.current;
 		if (!object) return;
 		const dt = Math.min(delta, 0.05);
@@ -252,24 +278,40 @@ const FloatingToy: React.FC<FloatingToyProps> = ({ position, spin, rotation, sca
 		const p = heroState.progress;
 		intro.current = Math.min(1, intro.current + dt * 0.9);
 		const ease = 1 - Math.pow(1 - intro.current, 3);
-		const spread = 1 + p * 1.4;
-		const float = reducedMotion ? 0 : Math.sin(state.clock.elapsedTime * 1.1 + phase) * 0.07;
+		// Légère prise d'élan avant de disparaître
+		const leave = clamp(1 + p * 0.9 - p * p * 1.9, 0, 1.12);
+		const float = reducedMotion ? 0 : Math.sin(clock.elapsedTime * 1.1 + phase) * FLOAT;
+
+		// Ce que la caméra voit à la profondeur du jouet
+		const view = camera as THREE.PerspectiveCamera;
+		const halfHeight = Math.tan(THREE.MathUtils.degToRad(view.fov / 2)) * (view.position.z - z);
+		const halfWidth = halfHeight * view.aspect;
+		const fit = clamp(((heroBounds.right - heroBounds.left) * halfWidth) / FULL_WIDTH, 0.7, 1);
+		const size = scale * fit;
+
+		const shiftX = parallaxX(z);
+		const shiftY = parallaxY(z);
+		const roomX = reach[0] * size + shiftX / 2;
+		const roomY = reach[1] * size + shiftY / 2 + FLOAT;
+		const restX = clamp(x, heroBounds.left * halfWidth + roomX, heroBounds.right * halfWidth - roomX);
+		const restY = clamp(y, heroBounds.bottom * halfHeight + roomY, heroBounds.top * halfHeight - roomY);
 
 		object.position.set(
-			x * spread * ease + heroState.pointerX * (0.15 + z * 0.3),
-			(y + float) * (1 + p * 0.5) * ease - heroState.pointerY * (0.1 + z * 0.2),
-			z + p * 1.5,
+			restX * ease + heroState.pointerX * shiftX,
+			(restY + float) * ease - heroState.pointerY * shiftY,
+			z,
 		);
-		// Les jouets s'effacent avant que la fusée n'emporte la toile
-		const size = scale * ease * (1 - p);
-		object.visible = size > 0.001;
-		object.scale.setScalar(Math.max(size, 0.001));
+		const shown = size * ease * leave;
+		object.visible = shown > 0.001;
+		object.scale.setScalar(Math.max(shown, 0.001));
 
 		boost.current *= 0.96;
 		if (!reducedMotion) {
-			object.rotation.x += spin[0] * dt * (1 + boost.current * 6);
-			object.rotation.y += spin[1] * dt * (1 + boost.current * 6);
-			object.rotation.z += spin[2] * dt;
+			const speed = 1 + boost.current * 6 + p * 14;
+			object.rotation.x += spin[0] * dt * speed;
+			object.rotation.y += spin[1] * dt * speed;
+			if (sway) object.rotation.z = (rotation?.[2] ?? 0) + Math.sin(clock.elapsedTime * 0.7 + phase) * sway;
+			else object.rotation.z += spin[2] * dt;
 		}
 	});
 
@@ -284,28 +326,36 @@ const HeroToys: React.FC<{ reducedMotion: boolean }> = ({ reducedMotion }) => {
 	const common = { reducedMotion };
 	return (
 		<>
-			<FloatingToy {...common} phase={0} position={[-1.25, 0.85, 0.2]} spin={[0.4, 1.2, 0]}>
+			<FloatingToy {...common} phase={0} position={[-1.3, 0.62, 0.2]} spin={[0.4, 1.2, 0]} reach={[0.22, 0.22]}>
 				<Coin />
 			</FloatingToy>
-			<FloatingToy {...common} phase={1.3} position={[-1.35, 0.2, 0.4]} spin={[0.2, -1.4, 0]} scale={0.75}>
+			<FloatingToy {...common} phase={1.3} position={[-1.42, 0.12, 0.4]} spin={[0.2, -1.4, 0]} scale={0.75} reach={[0.25, 0.25]}>
 				<Coin />
 			</FloatingToy>
-			<FloatingToy {...common} phase={2.6} position={[1.2, 1.0, -0.2]} spin={[0.3, 0.9, 0.2]}>
+			<FloatingToy {...common} phase={2.6} position={[1.2, 1.0, -0.2]} spin={[0.3, 0.9, 0.2]} reach={[0.26, 0.26]}>
 				<Star />
 			</FloatingToy>
-			<FloatingToy {...common} phase={3.9} position={[-1.5, -0.5, 0.2]} spin={[0, 0.6, 0.5]} rotation={[0, 0, -0.7]}>
+			<FloatingToy
+				{...common}
+				phase={3.9}
+				position={[-1.35, -0.42, 0.2]}
+				spin={[0, 0.6, 0]}
+				rotation={[0, 0, -0.45]}
+				sway={0.2}
+				reach={[0.34, 0.5]}
+			>
 				<Pencil />
 			</FloatingToy>
-			<FloatingToy {...common} phase={5.2} position={[1.25, -1.0, 0.3]} spin={[0, 0.4, 0]} rotation={[0.3, 0.4, 0.05]}>
+			<FloatingToy {...common} phase={5.2} position={[1.25, -0.92, 0.3]} spin={[0, 0.4, 0]} rotation={[0.3, 0.4, 0.05]} reach={[0.47, 0.36]}>
 				<Books />
 			</FloatingToy>
-			<FloatingToy {...common} phase={6.5} position={[-1.2, -1.0, 0.45]} spin={[0.5, 0.7, 0.1]}>
+			<FloatingToy {...common} phase={6.5} position={[-1.2, -1.0, 0.45]} spin={[0.5, 0.7, 0.1]} reach={[0.27, 0.27]}>
 				<LetterBlock letter="A" background={C.creme} color={C.milo} />
 			</FloatingToy>
-			<FloatingToy {...common} phase={7.8} position={[-0.95, -1.2, 0.7]} spin={[-0.4, 0.5, 0.2]} scale={0.75}>
+			<FloatingToy {...common} phase={7.8} position={[-0.88, -1.16, 0.7]} spin={[-0.4, 0.5, 0.2]} scale={0.75} reach={[0.27, 0.27]}>
 				<LetterBlock letter="B" background={C.milo} color={C.creme} />
 			</FloatingToy>
-			<FloatingToy {...common} phase={9.1} position={[1.5, 0.25, -0.3]} spin={[0, 0.8, 0]} scale={0.85}>
+			<FloatingToy {...common} phase={9.1} position={[1.5, 0.25, -0.3]} spin={[0, 0.8, 0]} scale={0.85} reach={[0.3, 0.2]}>
 				<Planet />
 			</FloatingToy>
 		</>
