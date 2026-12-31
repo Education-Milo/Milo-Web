@@ -18,7 +18,8 @@ import { useMiloGaze } from "@features/landing/hooks/useMiloGaze";
 import { drawablesIn, warmUp } from "@shared/utils/sceneWarmup";
 import { useHoverOutline } from "@features/home/components/miloSchool/miloSchool.outline";
 import MiloSchoolYard from "@features/home/components/miloSchool/MiloSchoolYard.component";
-import { SUN_DIRECTION, preloadSchool } from "@features/home/components/miloSchool/miloSchool.model";
+import { preloadSchool } from "@features/home/components/miloSchool/miloSchool.model";
+import { SUN_DIRECTION } from "@shared/utils/bakedScene";
 import {
 	NARROW_ASPECT,
 	SCHOOL,

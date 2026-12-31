@@ -19,10 +19,17 @@ body:has(.lb) { margin: 0; }
 	min-height: 520px;
 	/* Bas arrondi posé sur la page, comme une scène */
 	border-radius: 0 0 40px 40px;
-	/* Ciel du décor, visible le temps que la 3D démarre */
-	background: linear-gradient(180deg, #5FB4F0 0%, #BFE4FA 62%, #8DBB52 62%, #7FAE47 100%);
-	box-shadow: 0 8px 0 #6E9A3C, 0 26px 50px -24px rgba(42, 24, 16, 0.45);
+	/* Ciel du décor, visible le temps que la 3D démarre, et la tranche du sol
+	   sous la scène : aux couleurs de la saison et de l'heure */
+	--lb-sky: #5FB4F0, #BFE4FA 62%;
+	--lb-ground: #8DBB52 62%, #7FAE47;
+	--lb-edge: #6E9A3C;
+	background: linear-gradient(180deg, var(--lb-sky), var(--lb-ground));
+	box-shadow: 0 8px 0 var(--lb-edge), 0 26px 50px -24px rgba(42, 24, 16, 0.45);
 }
+.lb-hero.is-snowy { --lb-ground: #EDF2F8 62%, #DCE5F0; --lb-edge: #B9C8DC; }
+.lb-hero.is-night { --lb-sky: #111A45, #26306E 62%; --lb-ground: #1E3B27 62%, #17301F; --lb-edge: #10241A; }
+.lb-hero.is-night.is-snowy { --lb-ground: #5A689E 62%, #46538A; --lb-edge: #333E70; }
 
 /* ---------- Sous la scène ---------- */
 .lb-body {
@@ -37,7 +44,9 @@ body:has(.lb) { margin: 0; }
 .lb-body:empty { display: none; }
 .lb-scene3d,
 .lb-hero__sky { position: absolute; inset: 0; }
-.lb-scene3d canvas { touch-action: pan-y; }
+/* (la scène apparaît en fondu sur le ciel d'attente) */
+.lb-scene3d canvas { touch-action: pan-y; opacity: 0; transition: opacity 0.35s ease; }
+.lb-scene3d.is-ready canvas { opacity: 1; }
 
 .lb-hero__head {
 	position: absolute;
@@ -361,6 +370,9 @@ body:has(.lb) { margin: 0; }
 	color: var(--text-2);
 }
 .lb-state--error { background: var(--ko-bg); color: var(--ko); }
+/* (n'apparaît que si l'attente dure) */
+.lb-state--late { animation: lb-late 0.3s ease 0.8s both; }
+@keyframes lb-late { from { opacity: 0; } }
 .lb-empty {
 	display: flex;
 	flex-wrap: wrap;
@@ -580,6 +592,12 @@ body:has(.lb) { margin: 0; }
 	.lb-spot__stat { padding: 8px 10px; border-radius: 15px; box-shadow: 0 3px 0 var(--line); }
 	.lb-spot__stat-icon { width: 30px; height: 30px; border-radius: 10px; }
 	.lb-spot__stat-value { font-size: 1rem; }
+}
+
+/* Fenêtre basse (petit portable) : la carte du titre laisse voir le nom des
+   trois premiers */
+@media (max-height: 760px) {
+	.lb-lead { display: none; }
 }
 
 /* Sous la barre mobile fixe de 64px */

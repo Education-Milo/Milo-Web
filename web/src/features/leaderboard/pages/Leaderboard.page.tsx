@@ -11,10 +11,14 @@ import { displayName, initialOf, type RankingEntry, type RankingScope } from "@f
 import PlayerSpotlight from "@features/leaderboard/components/PlayerSpotlight.component";
 import type { PodiumPlace } from "@features/leaderboard/components/Podium3D.component";
 import { lazyDecor } from "@shared/utils/lazyDecor";
+import { isWebGLAvailable } from "@shared/utils/webgl";
+import { nightNow } from "@features/leaderboard/utils/leaderboardNight";
+import { resolveLeaderboardTheme } from "@features/leaderboard/utils/leaderboardTheme";
 import "@features/leaderboard/styles/Leaderboard.css";
 
 /// La scène 3D (three.js) n'est chargée qu'avec la page
-const Podium3D = lazyDecor(() => import("@features/leaderboard/components/Podium3D.component"));
+const loadPodium3D = () => import("@features/leaderboard/components/Podium3D.component");
+const Podium3D = lazyDecor(loadPodium3D);
 
 const PLACE_LABEL = ["1er", "2e", "3e"];
 
@@ -73,6 +77,12 @@ const LeaderboardPage: React.FC = () => {
 		// Le classement global peut ne pas encore exister côté serveur : pas d'insistance
 		retry: scope === "global" ? false : 3,
 	});
+	/// Le décor est demandé en même temps que les joueurs, sans attendre leur réponse
+	useEffect(() => {
+		if (isWebGLAvailable()) loadPodium3D().catch(() => undefined);
+	}, []);
+	/// Ciel d'attente : aux couleurs de la saison et de l'heure, comme la scène
+	const look = `${resolveLeaderboardTheme() === "noel" ? " is-snowy" : ""}${nightNow() > 0.5 ? " is-night" : ""}`;
 	const scopeInfo = SCOPES.find((item) => item.id === scope) ?? SCOPES[0];
 	const me = data?.find((entry) => entry.is_me);
 	const top = data?.slice(0, 3) ?? [];
@@ -98,7 +108,7 @@ const LeaderboardPage: React.FC = () => {
 	return (
 		<ScreenLayout>
 			<div className="lb">
-				<section className={`lb-hero${focus ? " is-focus" : ""}`} aria-labelledby="lb-title">
+				<section className={`lb-hero${look}${focus ? " is-focus" : ""}`} aria-labelledby="lb-title">
 					{top.length > 0 ? (
 						/* (le temps que la 3D arrive : le ciel, comme pendant le chargement) */
 						<Suspense fallback={<div className="lb-hero__sky" aria-hidden="true" />}>

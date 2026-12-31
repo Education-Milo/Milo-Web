@@ -8,7 +8,8 @@ import { seoPlugin } from "./tools/seo/prerender";
 /// Empreinte du contenu de chaque modèle 3D de public/ (« /MiloV22.glb » →
 /// « 3fa2c1d0 »), de chaque image de Milo (public/landing/milo) et du film de
 /// l'école (public/landing/film), de chaque écran de l'app
-/// (public/landing/ecrans). Le site les charge à l'adresse
+/// (public/landing/ecrans), des décors dessinés dans Blender (public/ecole,
+/// public/classement). Le site les charge à l'adresse
 /// « /MiloV22.glb?v=3fa2c1d0 » (cf. versioned()) : ces fichiers sont mis en
 /// cache 7 jours par les navigateurs (vercel.json) et gardent le même nom d'un
 /// export à l'autre ; sans ça, un navigateur qui avait déjà chargé le site
@@ -20,7 +21,7 @@ function publicAssetVersions(dir = resolve(__dirname, "public"), root = dir): Re
 		const path = join(dir, name);
 		const url = "/" + relative(root, path).split(sep).join("/");
 		if (statSync(path).isDirectory()) Object.assign(out, publicAssetVersions(path, root));
-		else if (name.endsWith(".glb") || url.startsWith("/landing/milo/") || url.startsWith("/landing/film/") || url.startsWith("/landing/ecrans/") || url.startsWith("/ecole/")) {
+		else if (name.endsWith(".glb") || url.startsWith("/landing/milo/") || url.startsWith("/landing/film/") || url.startsWith("/landing/ecrans/") || url.startsWith("/ecole/") || url.startsWith("/classement/")) {
 			out[url] = createHash("sha1").update(readFileSync(path)).digest("hex").slice(0, 10);
 		}
 	}

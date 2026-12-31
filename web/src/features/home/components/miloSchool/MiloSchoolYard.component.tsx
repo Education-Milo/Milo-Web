@@ -22,6 +22,7 @@ import {
 } from "@features/home/components/miloSchool/miloSchool.textures";
 import { SCHOOL, boardSpot, type BoardSpot } from "@features/home/components/miloSchool/miloSchool.plan";
 import { useSchoolModel, type SchoolModel } from "@features/home/components/miloSchool/miloSchool.model";
+import { christmasLights } from "@shared/utils/bakedScene";
 import type { HomeSeason, HomeSeasonLook } from "@features/home/utils/homeTheme";
 
 /// Devant la salle de classe : l'école de Milo, dessinée dans Blender (formes,
@@ -132,7 +133,6 @@ const GardenLamp: React.FC<{ school: SchoolModel; night: number }> = ({ school, 
 
 /* ============================================================== GUIRLANDE */
 
-const BULB_COLORS = ["#FF4D4D", "#FFC93D", "#3ECF6E", "#4DA6FF"];
 /// Accroches de la guirlande : sous la gouttière, puis le long du pignon
 const GARLAND: Point[] = [
 	[-3.3, 2.99, 0.7],
@@ -154,59 +154,9 @@ const GARLAND: Point[] = [
 const BULBS_PER_SPAN = 4;
 const SAG = 0.13;
 
-const BULB_VERTEX = /* glsl */ `
-	uniform float time;
-	attribute vec3 tint;
-	attribute float phase;
-	varying vec3 vTint;
-	varying vec3 vNormal;
-	varying float vPulse;
-	void main() {
-		vTint = tint;
-		vPulse = 0.5 + 0.5 * sin(time * 2.2 + phase);
-		vNormal = normalize(normalMatrix * mat3(instanceMatrix) * normal);
-		gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
-	}
-`;
-const BULB_FRAGMENT = /* glsl */ `
-	uniform float night;
-	varying vec3 vTint;
-	varying vec3 vNormal;
-	varying float vPulse;
-	void main() {
-		float facing = max(vNormal.z, 0.0);
-		vec3 off = vTint * (0.45 + 0.45 * facing + 0.18 * vNormal.y);
-		vec3 on = mix(vTint, vec3(1.0), 0.55 * facing * facing);
-		vec3 color = mix(off, on, mix(0.25, 0.55, night) + mix(0.3, 0.45, night) * vPulse);
-		gl_FragColor = vec4(color + 0.5 * pow(facing, 24.0), 1.0);
-	}
-`;
-const HALO_VERTEX = /* glsl */ `
-	uniform float time;
-	uniform float pixels;
-	attribute vec3 tint;
-	attribute float phase;
-	varying vec3 vTint;
-	void main() {
-		vTint = tint * (0.35 + 0.65 * (0.5 + 0.5 * sin(time * 2.2 + phase)));
-		vec4 view = modelViewMatrix * vec4(position, 1.0);
-		gl_Position = projectionMatrix * view;
-		gl_PointSize = 0.62 * pixels * projectionMatrix[1][1] / -view.z;
-	}
-`;
-const HALO_FRAGMENT = /* glsl */ `
-	uniform float night;
-	varying vec3 vTint;
-	void main() {
-		float d = length(gl_PointCoord - 0.5) * 2.0;
-		float glow = pow(max(0.0, 1.0 - d), 2.4);
-		gl_FragColor = vec4(vTint * glow * night * 0.75, 1.0);
-	}
-`;
-
 /** Guirlande lumineuse de Noël, sous la gouttière et le long du pignon ; elle scintille */
 const Garland: React.FC<{ school: SchoolModel }> = ({ school }) => {
-	const { wire, wireMaterial, bulbs, halos } = useMemo(() => {
+	const { wire, wireMaterial, bulbs, halos, dispose } = useMemo(() => {
 		const hung: THREE.Vector3[] = [];
 		const lights: THREE.Vector3[] = [];
 		const at = (a: Point, b: Point, u: number) =>
@@ -220,70 +170,25 @@ const Garland: React.FC<{ school: SchoolModel }> = ({ school }) => {
 			for (let k = 0; k < BULBS_PER_SPAN; k++) lights.push(at(GARLAND[i], hook, (k + 0.5) / BULBS_PER_SPAN));
 		});
 		hung.push(new THREE.Vector3(...GARLAND[GARLAND.length - 1]));
-		const { night, time } = school.uniforms;
-		const tint = new Float32Array(lights.length * 3);
-		const phase = new Float32Array(lights.length);
-		const color = new THREE.Color();
-		lights.forEach((_, i) => {
-			/// (couleurs affichées telles quelles, comme le reste de l'école)
-			color.set(BULB_COLORS[i % BULB_COLORS.length]).convertLinearToSRGB().toArray(tint, i * 3);
-			phase[i] = i * 1.7;
-		});
-
-		const bulb = new THREE.SphereGeometry(0.04, 10, 8);
-		bulb.setAttribute("tint", new THREE.InstancedBufferAttribute(tint, 3));
-		bulb.setAttribute("phase", new THREE.InstancedBufferAttribute(phase, 1));
-		const instances = new THREE.InstancedMesh(
-			bulb,
-			new THREE.ShaderMaterial({ vertexShader: BULB_VERTEX, fragmentShader: BULB_FRAGMENT, uniforms: { night, time } }),
-			lights.length,
-		);
-		const matrix = new THREE.Matrix4();
-		lights.forEach((p, i) => instances.setMatrixAt(i, matrix.makeScale(1, 1.35, 1).setPosition(p.x, p.y - 0.05, p.z)));
-		instances.computeBoundingSphere();
-
-		const cloud = new THREE.BufferGeometry().setFromPoints(lights);
-		cloud.setAttribute("tint", new THREE.BufferAttribute(tint, 3));
-		cloud.setAttribute("phase", new THREE.BufferAttribute(phase, 1));
-		const glow = new THREE.Points(
-			cloud,
-			new THREE.ShaderMaterial({
-				vertexShader: HALO_VERTEX,
-				fragmentShader: HALO_FRAGMENT,
-				uniforms: { night, time, pixels: { value: 1 } },
-				transparent: true,
-				depthWrite: false,
-				blending: THREE.AdditiveBlending,
-			}),
-		);
 		return {
+			...christmasLights(lights, school.uniforms),
 			wire: new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hung), hung.length * 2, 0.009, 5, false),
 			wireMaterial: new THREE.ShaderMaterial({
 				vertexShader: "void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
 				fragmentShader:
 					"uniform float night; void main() { gl_FragColor = vec4(mix(vec3(0.12, 0.26, 0.15), vec3(0.04, 0.09, 0.08), night), 1.0); }",
-				uniforms: { night },
+				uniforms: { night: school.uniforms.night },
 			}),
-			bulbs: instances,
-			halos: glow,
 		};
 	}, [school.uniforms]);
 	useEffect(
 		() => () => {
 			wire.dispose();
 			wireMaterial.dispose();
-			bulbs.geometry.dispose();
-			(bulbs.material as THREE.Material).dispose();
-			bulbs.dispose();
-			halos.geometry.dispose();
-			(halos.material as THREE.Material).dispose();
+			dispose();
 		},
-		[wire, wireMaterial, bulbs, halos],
+		[wire, wireMaterial, dispose],
 	);
-	/// Taille des halos en pixels de la toile (demi-hauteur)
-	useFrame(({ gl }) => {
-		(halos.material as THREE.ShaderMaterial).uniforms.pixels.value = gl.domElement.height / 2;
-	});
 	return (
 		<group>
 			<mesh geometry={wire} material={wireMaterial} />
