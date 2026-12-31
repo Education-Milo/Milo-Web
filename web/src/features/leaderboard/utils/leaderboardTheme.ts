@@ -18,10 +18,8 @@ export const LEADERBOARD_THEME: LeaderboardThemeSetting = "auto";
 export const LEADERBOARD_CHRISTMAS = {
 	/** Période du mode "auto" (jours inclus ; elle chevauche le nouvel an) */
 	period: { from: { month: 12, day: 1 }, to: { month: 1, day: 6 } },
-	/** Flocons qui tombent (un seul appel de dessin ; déplacés à chaque image) */
+	/** Flocons qui tombent (un seul appel de dessin) */
 	snowflakes: 180,
-	/** Fanions et ballons aux couleurs de Noël : rouge, sapin, crème, or */
-	colors: ["#D9342B", "#2E7D4F", "#FFF4E5", "#FCB218"],
 } as const;
 
 export type LeaderboardThemeSetting = "auto" | "noel" | "normal";
