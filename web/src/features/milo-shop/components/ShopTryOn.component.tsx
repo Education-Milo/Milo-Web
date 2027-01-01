@@ -11,18 +11,19 @@ import CosmeticVisual from "@features/milo-shop/components/CosmeticVisual.compon
 import { lazyDecor } from "@shared/utils/lazyDecor";
 
 /// Cabine d'essayage : le Milo de l'élève, en entier et avec sa tenue
-/// actuelle, enfile l'objet devant lui (geste « mettre ses lunettes » ou
-/// « enfiler un haut »), dans une gerbe d'étincelles. « Sans / Avec » compare
+/// actuelle, enfile l'objet devant lui (geste « mettre ses lunettes »,
+/// « ajuster son nœud » ou « enfiler un haut »), dans une gerbe d'étincelles. « Sans / Avec » compare
 /// à la tenue actuelle ; on le fait tourner en le glissant. Une danse, il la
 /// danse. Scène 3D partagée (canal « shop ») : rouvrir la cabine est immédiat.
 
 const SharedMilo3D = lazyDecor(() => import("@shared/components/SharedMilo3D.component"));
 
-/// Objets qu'on met sur la tête : le geste des lunettes ; le reste : le geste du haut
+/// Objets qu'on met sur la tête : le geste des lunettes ; au cou : celui du nœud ; le reste : celui du haut
 const HEAD_ITEMS: CosmeticType[] = ["cosmetic_hat", "cosmetic_glasses", "cosmetic_mustache"];
 /// L'objet apparaît au moment où les mains l'amènent (ms après le début du geste)
 const GESTURES = {
 	head: { clip: "EquipGlasses", swapAt: 1500 },
+	neck: { clip: "EquipTie", swapAt: 1500 },
 	body: { clip: "EquipTop", swapAt: 1900 },
 };
 /// Où jaillissent les étincelles, selon l'objet (hauteur dans la cabine, %)
@@ -49,7 +50,11 @@ const ShopTryOn: React.FC<{ item: Cosmetic }> = ({ item }) => {
 	/// (enregistre aussi les maillages du catalogue : ceux qui ne sont pas portés restent cachés)
 	useEquippedMeshNames();
 	const isDance = item.type === "dance";
-	const gesture = HEAD_ITEMS.includes(item.type) ? GESTURES.head : GESTURES.body;
+	const gesture = HEAD_ITEMS.includes(item.type)
+		? GESTURES.head
+		: item.type === "cosmetic_tie"
+			? GESTURES.neck
+			: GESTURES.body;
 
 	/// Tenue actuelle, et la même avec l'objet à la place de celui de son
 	/// emplacement (et sans ce qui ne va pas avec lui : essayer une cravate

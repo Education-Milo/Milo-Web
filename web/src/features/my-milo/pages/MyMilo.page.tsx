@@ -112,6 +112,7 @@ const EQUIP_REACTIONS: Partial<Record<CosmeticType, string>> = {
 	cosmetic_hat: "HatLook",
 	cosmetic_shirt: "EquipTop",
 	cosmetic_glasses: "EquipGlasses",
+	cosmetic_tie: "EquipTie",
 };
 
 /// Clip à jouer ; le compteur permet de rejouer le même clip deux fois de suite

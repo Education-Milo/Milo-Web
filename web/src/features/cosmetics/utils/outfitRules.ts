@@ -1,16 +1,18 @@
 import type { CosmeticType } from "@features/cosmetics/store/cosmetics.model";
 
 /**
- * Costumes qui habillent tout le corps de Milo : tant qu'il en porte un,
- * certains emplacements restent vides. Le cadeau n'a pas de col où nouer une
+ * Objets qui prennent la place d'autres : tant que Milo en porte un, certains
+ * emplacements restent vides. Le costume cadeau n'a pas de col où nouer une
  * cravate ou un nœud papillon (ni où poser l'écharpe, rangée au même
- * emplacement).
+ * emplacement), et un pantalon dépasserait des côtés de la boîte ; sous le
+ * casque VR, des lunettes dépasseraient de la visière.
  *
- * Clé : le `mesh_name` du costume dans le catalogue (cf. gift_box.py dans
+ * Clé : le `mesh_name` de l'objet dans le catalogue (cf. gift_box.py dans
  * tools/milo-blender).
  */
 export const COSTUME_BLOCKED_SLOTS: Readonly<Record<string, readonly CosmeticType[]>> = {
-	gift_box: ["cosmetic_tie"],
+	gift_box: ["cosmetic_tie", "cosmetic_pant"],
+	vrhead: ["cosmetic_glasses"],
 };
 
 /** Ce qu'il faut savoir d'un objet porté : un Cosmetic, ou un objet de duel. */
