@@ -13,8 +13,11 @@ import {
 	fitMiloToHeight,
 	prepareMiloScene,
 	shareBodyBounds,
+	twinAction,
 	warnClipFallbackOnce,
 } from "@features/my-milo/utils/miloModel";
+import { useDressing } from "@features/my-milo/hooks/useDressing";
+import type { DressingRequest } from "@features/my-milo/utils/dressing";
 import {
 	DUEL_MILO_CAMERA_DISTANCE,
 	DUEL_MILO_FIT_HEIGHT,
@@ -44,6 +47,8 @@ export interface DuelDance {
 	clip: string;
 	/// Change à chaque émote reçue, pour rejouer deux fois la même danse
 	seq: number;
+	/// Jouée tout de suite, même si une autre est en cours (cabine d'essayage)
+	now?: boolean;
 }
 
 interface DuelMilo3DProps {
@@ -82,6 +87,7 @@ export function MiloModel({
 	idlePhase = 0,
 	hold,
 	fixedOutfit = false,
+	dressing: dressingRequest,
 }: Omit<DuelMilo3DProps, "className" | "onReady" | "mountDelayMs" | "maxDpr"> & {
 	onReady: () => void;
 	/// Hauteur visée par la caméra (par défaut : le haut du corps ; plus bas
@@ -103,6 +109,9 @@ export function MiloModel({
 	/// Sa tenue ne changera pas : seul ce qu'il porte est préparé, petit à petit
 	/// (plusieurs Milo dans une même scène), au lieu de tous les accessoires
 	fixedOutfit?: boolean;
+	/// Il s'habille sous nos yeux (cabine d'essayage) : le dernier objet mis ou
+	/// retiré, null au départ. Absent : sa tenue change d'un coup, sans effet.
+	dressing?: DressingRequest | null;
 }) {
 	const group = useRef<THREE.Group>(null);
 	const baseRotationY = facing === "left" ? -0.35 : facing === "front" ? 0 : 0.35;
@@ -127,10 +136,14 @@ export function MiloModel({
 		if (scene) prepareMiloScene(scene);
 	}, [scene]);
 
+	/// Ses vêtements : ils attendent le bon moment de son geste (cf. dressingFx)
+	const dressing = useDressing(scene, dressingRequest, getCurrentAction);
+
 	useEffect(() => {
 		if (!scene) return;
-		applyEquippedAccessories(scene, equippedMeshNames);
-	}, [scene, equippedMeshNames]);
+		if (dressing) dressing.setOutfit(equippedMeshNames);
+		else applyEquippedAccessories(scene, equippedMeshNames);
+	}, [scene, dressing, equippedMeshNames]);
 
 	const setBusy = useCallback(
 		(busy: boolean) => {
@@ -248,14 +261,15 @@ export function MiloModel({
 		if (!dance || dance.seq === lastDanceSeqRef.current) return;
 		lastDanceSeqRef.current = dance.seq;
 		if (!actions || Object.keys(actions).length === 0) return;
-		if (oneShotRef.current) return; // réaction en cours : on ignore
-		const action = resolveAction(dance.clip);
+		if (oneShotRef.current && !dance.now) return; // réaction en cours : on ignore
+		let action = resolveAction(dance.clip);
 		if (!action) return; // clip absent du modèle : pas de saut d'animation
+		if (action === currentRef.current && action.isRunning()) action = twinAction(mixer, action);
 		holdRef.current = hold && dance.clip === hold.clip ? action : null;
 		oneShotRef.current = action;
 		setBusy(true);
 		fadeTo(action, true);
-	}, [dance, actions, resolveAction, fadeTo, setBusy, hold]);
+	}, [dance, actions, mixer, resolveAction, fadeTo, setBusy, hold]);
 
 	/// Fin d'un one-shot : retour à l'attente, Milo redevient disponible
 	useEffect(() => {
@@ -343,6 +357,8 @@ export function MiloModel({
 			<primitive object={scene} />
 			{/* Objets et effets des émotes (le cadeau d'OpenGift…) */}
 			<EmoteFx scene={scene} getAction={getCurrentAction} />
+			{/* L'objet qu'il enfile */}
+			{dressing && <primitive object={dressing.group} />}
 		</group>
 	);
 }

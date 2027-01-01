@@ -1,42 +1,23 @@
-import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import React, { Suspense, useCallback, useMemo, useRef, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { RotateCcw, RotateCw } from "lucide-react";
 import type { DuelDance } from "@features/duels/components/DuelMilo3D.component";
 import { useEquipped } from "@features/cosmetics/store/cosmetics.queries";
 import { useEquippedMeshNames } from "@features/cosmetics/hooks/useEquippedMeshNames";
-import type { Cosmetic, CosmeticType } from "@features/cosmetics/store/cosmetics.model";
+import type { Cosmetic } from "@features/cosmetics/store/cosmetics.model";
 import { outfitWith, wearableOutfit } from "@features/cosmetics/utils/outfitRules";
-import Emoji3D from "@features/landing/ui/Emoji3D.component";
+import { dressingGesture, type DressingRequest } from "@features/my-milo/utils/dressing";
 import CosmeticVisual from "@features/milo-shop/components/CosmeticVisual.component";
 import { lazyDecor } from "@shared/utils/lazyDecor";
 
 /// Cabine d'essayage : le Milo de l'élève, en entier et avec sa tenue
-/// actuelle, enfile l'objet devant lui (geste « mettre ses lunettes »,
-/// « ajuster son nœud » ou « enfiler un haut »), dans une gerbe d'étincelles. « Sans / Avec » compare
-/// à la tenue actuelle ; on le fait tourner en le glissant. Une danse, il la
-/// danse. Scène 3D partagée (canal « shop ») : rouvrir la cabine est immédiat.
+/// actuelle, enfile l'objet devant lui, avec le geste qui va avec (cf.
+/// dressing.ts) et les mêmes effets que dans « Mon Milo ». « Sans / Avec »
+/// compare à la tenue actuelle ; on le fait tourner en le glissant. Une danse,
+/// il la danse. Scène 3D partagée (canal « shop ») : rouvrir la cabine est immédiat.
 
 const SharedMilo3D = lazyDecor(() => import("@shared/components/SharedMilo3D.component"));
 
-/// Objets qu'on met sur la tête : le geste des lunettes ; au cou : celui du nœud ; le reste : celui du haut
-const HEAD_ITEMS: CosmeticType[] = ["cosmetic_hat", "cosmetic_glasses", "cosmetic_mustache"];
-/// L'objet apparaît au moment où les mains l'amènent (ms après le début du geste)
-const GESTURES = {
-	head: { clip: "EquipGlasses", swapAt: 1500 },
-	neck: { clip: "EquipTie", swapAt: 1500 },
-	body: { clip: "EquipTop", swapAt: 1900 },
-};
-/// Où jaillissent les étincelles, selon l'objet (hauteur dans la cabine, %)
-const BURST_TOP: Partial<Record<CosmeticType, number>> = {
-	cosmetic_hat: 14,
-	cosmetic_glasses: 24,
-	cosmetic_mustache: 30,
-	cosmetic_tie: 44,
-	cosmetic_shirt: 46,
-	cosmetic_gloves: 56,
-	cosmetic_pant: 70,
-	cosmetic_shoes: 86,
-};
 /// Rotation par glissé (radians par pixel) et par bouton
 const DRAG_SPIN = 0.012;
 const STEP_SPIN = Math.PI / 4;
@@ -50,11 +31,6 @@ const ShopTryOn: React.FC<{ item: Cosmetic }> = ({ item }) => {
 	/// (enregistre aussi les maillages du catalogue : ceux qui ne sont pas portés restent cachés)
 	useEquippedMeshNames();
 	const isDance = item.type === "dance";
-	const gesture = HEAD_ITEMS.includes(item.type)
-		? GESTURES.head
-		: item.type === "cosmetic_tie"
-			? GESTURES.neck
-			: GESTURES.body;
 
 	/// Tenue actuelle, et la même avec l'objet à la place de celui de son
 	/// emplacement (et sans ce qui ne va pas avec lui : essayer une cravate
@@ -77,57 +53,51 @@ const ShopTryOn: React.FC<{ item: Cosmetic }> = ({ item }) => {
 	const [mode, setMode] = useState<"with" | "without">("with");
 	const [wearing, setWearing] = useState(false);
 	const [dance, setDance] = useState<DuelDance | null>(null);
-	const [burst, setBurst] = useState(0);
+	const [dressing, setDressing] = useState<DressingRequest | null>(null);
 	const [ready, setReady] = useState(false);
 	const [spun, setSpun] = useState(false);
-	const timers = useRef<number[]>([]);
+	/// Milo fait un geste ou danse
+	const [busy, setBusy] = useState(false);
 	const spinRef = useMemo(() => ({ current: 0 }), []);
 	const drag = useRef<{ x: number; id: number } | null>(null);
 
-	const clearTimers = () => {
-		timers.current.forEach((id) => window.clearTimeout(id));
-		timers.current = [];
-	};
-	useEffect(() => clearTimers, []);
-
-	const play = useCallback((clip: string) => {
+	const play = useCallback((clip: string, now = false) => {
 		danceSeq += 1;
-		setDance({ clip, seq: danceSeq });
+		setDance({ clip, seq: danceSeq, now });
 	}, []);
 
-	/// Milo enfile l'objet : le geste, puis l'objet apparaît dans ses mains
-	const putOn = useCallback(() => {
-		clearTimers();
-		if (reduceMotion) {
-			setWearing(true);
-			return;
-		}
-		setWearing(false);
-		play(gesture.clip);
-		timers.current.push(
-			window.setTimeout(() => {
-				setWearing(true);
-				setBurst((n) => n + 1);
-			}, gesture.swapAt),
-		);
-	}, [gesture, play, reduceMotion]);
+	/// Milo met ou retire l'objet : l'effet suit son geste (sans animation :
+	/// l'objet apparaît, ou disparaît, simplement)
+	const dress = useCallback(
+		(on: boolean) => {
+			setWearing(on);
+			if (reduceMotion) return;
+			if (on) play(dressingGesture(item.type)?.clip ?? "", true);
+			else if (busy) play("Idle", true);
+			setDressing({
+				nonce: danceSeq += 1,
+				kind: on ? "on" : "off",
+				type: item.type,
+				rarity: item.rarity,
+				mesh: item.mesh_name,
+				replaces: equipped?.skins[item.type]?.mesh_name,
+			});
+		},
+		[item, equipped, busy, play, reduceMotion],
+	);
 
 	const handleReady = useCallback(() => {
 		setReady(true);
 		if (isDance) {
 			if (!reduceMotion && item.mesh_name) play(item.mesh_name);
-		} else putOn();
+		} else dress(true);
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- une fois, quand Milo apparaît
 	}, []);
 
 	const choose = (next: "with" | "without") => {
 		if (next === mode) return;
 		setMode(next);
-		if (next === "with") putOn();
-		else {
-			clearTimers();
-			setWearing(false);
-		}
+		dress(next === "with");
 	};
 
 	/* --- On fait tourner Milo en le glissant --- */
@@ -173,6 +143,8 @@ const ShopTryOn: React.FC<{ item: Cosmetic }> = ({ item }) => {
 							dance={dance}
 							facing="front"
 							spinRef={spinRef}
+							dressing={dressing}
+							onBusyChange={setBusy}
 							onReady={handleReady}
 							firstMountDelayMs={350}
 							className="ms-tryon__milo"
@@ -180,30 +152,13 @@ const ShopTryOn: React.FC<{ item: Cosmetic }> = ({ item }) => {
 					</Suspense>
 				) : null}
 
-				{/* Étincelles quand l'objet apparaît */}
-				<AnimatePresence>
-					{burst > 0 && (
-						<motion.span
-							key={burst}
-							className="ms-tryon__burst"
-							style={{ top: `${BURST_TOP[item.type] ?? 40}%` }}
-							initial={{ scale: 0.2, opacity: 1 }}
-							animate={{ scale: 1.6, opacity: 0 }}
-							exit={{ opacity: 0 }}
-							transition={{ duration: 0.8, ease: "easeOut" }}
-							aria-hidden="true"
-						>
-							<Emoji3D name="sparkles" />
-						</motion.span>
-					)}
-				</AnimatePresence>
-
 				{/* L'objet essayé, en vignette */}
 				<span className="ms-tryon__badge" aria-hidden="true">
 					<CosmeticVisual item={item} />
 				</span>
 
-				{ready && !spun && (
+				{/* (une fois son geste fini : elle cacherait ses chaussures) */}
+				{ready && !spun && !busy && (
 					<span className="ms-tryon__hint" aria-hidden="true">
 						Glisse pour le faire tourner
 					</span>

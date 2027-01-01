@@ -27,14 +27,15 @@ import {
 } from "@features/cosmetics/store/cosmetics.queries";
 import { useEquippedMeshNames } from "@features/cosmetics/hooks/useEquippedMeshNames";
 import { blockedSlots, slotsFreedBy } from "@features/cosmetics/utils/outfitRules";
-import { OutfitFx3D, type OutfitFx } from "@features/my-milo/components/OutfitFx.component";
+import { useDressing } from "@features/my-milo/hooks/useDressing";
 import { useMiloInstance } from "@features/my-milo/hooks/useMiloInstance";
+import { dressingGesture, type DressingRequest } from "@features/my-milo/utils/dressing";
 import {
 	alternateIdlesOnLoop,
 	applyAngelCircleGlow,
-	applyEquippedAccessories,
 	findAction,
 	prepareMiloScene,
+	twinAction,
 	updateAngelCircleGlow,
 } from "@features/my-milo/utils/miloModel";
 import CosmeticVisual from "@features/milo-shop/components/CosmeticVisual.component";
@@ -106,16 +107,16 @@ const WHEEL_CHEERS = [
 	(name: string) => `Hâte d'envoyer ${name} en duel !`,
 ];
 
-/// Animation jouée une fois quand on équipe un objet de ce type. Les autres
-/// types (et le retrait d'un objet) ne déclenchent rien.
-const EQUIP_REACTIONS: Partial<Record<CosmeticType, string>> = {
-	cosmetic_hat: "HatLook",
-	cosmetic_shirt: "EquipTop",
-	cosmetic_glasses: "EquipGlasses",
-	cosmetic_tie: "EquipTie",
-};
+/// Le casier finit de se fermer (en secondes), puis Milo commence : on voit
+/// tout son geste
+const SHEET_CLOSING = 0.24;
+/// Sur téléphone, les emplacements sont sous Milo : la page remonte d'abord
+/// vers lui, et il l'attend pour commencer
+const SCROLL_BACK = 0.6;
+/// Hauteur de la barre du haut sur téléphone
+const TOP_BAR = 64;
 
-/// Clip à jouer ; le compteur permet de rejouer le même clip deux fois de suite
+/// Clip à jouer quand on équipe un objet (cf. dressing.ts) ; le compteur permet de rejouer le même clip deux fois de suite
 type EquipReaction = { clip: string; nonce: number };
 
 /// Taille de Milo dans le .glb (unités), pour doser le saut et la fumée
@@ -129,8 +130,9 @@ interface MiloModel3DProps {
 	poof: number;
 	/// Retrait en cours côté serveur : les accessoires restent cachés
 	stripping: boolean;
-	/// Étincelles (objet équipé) ou bouffée de fumée (objet retiré), à l'endroit de l'objet
-	fx: OutfitFx | null;
+	/// Dernier objet mis ou retiré : il arrive au bon moment du geste, avec ses
+	/// étincelles, ou s'en va dans une bouffée de fumée
+	dressing: DressingRequest | null;
 	/// Milo qu'on fait tourner en le tenant (lu à chaque image)
 	drag: { held: boolean; angle: number };
 	/// Milo est chargé et affiché
@@ -146,13 +148,20 @@ const SPRING = { stiffness: 70, damping: 7 };
 const RELEASE_CLIP = "Arrival";
 const RELEASE_SPEED = 1.9;
 
-const MiloModel3D = ({ reaction, poof, stripping, fx, drag, onReady }: MiloModel3DProps) => {
+const MiloModel3D = ({ reaction, poof, stripping, dressing: dressingRequest, drag, onReady }: MiloModel3DProps) => {
 	/// Copie dédiée : la rotation et la position posées ici resteraient sinon
 	/// sur la scène du .glb, partagée avec tous les autres écrans
 	const { scene, animations } = useMiloInstance();
 	const { actions, mixer } = useAnimations(animations, scene);
 	/// Il suit le curseur des yeux, sauf quand on le tient pour le faire tourner
 	useMiloGaze(scene, () => !drag.held);
+	/// Action qui joue en ce moment : tout fondu part d'elle. Sans ce suivi,
+	/// équiper un chapeau pendant l'arrivée faisait partir HatLook d'un Idle
+	/// arrêté, l'arrivée restait à plein poids et les deux poses se mélangeaient.
+	const currentRef = useRef<THREE.AnimationAction | null>(null);
+	const getCurrentAction = useCallback(() => currentRef.current, []);
+	/// Ses vêtements (cf. dressingFx)
+	const dressing = useDressing(scene, dressingRequest, getCurrentAction);
 	const groupRef = useRef<THREE.Group>(null);
 	const spinRef = useRef<THREE.Group>(null);
 	const dragRef = useRef<THREE.Group>(null);
@@ -187,7 +196,7 @@ const MiloModel3D = ({ reaction, poof, stripping, fx, drag, onReady }: MiloModel
 		/// Pendant la pirouette, c'est elle qui décide : les accessoires ne
 		/// disparaissent que sous la fumée, même si le serveur répond avant
 		if (poofPending.current || poofStart.current !== null) return;
-		applyEquippedAccessories(scene, equippedMeshNames);
+		dressing.setOutfit(equippedMeshNames);
 		applyAngelCircleGlow(scene);
 		scene.visible = true;
 		if (!announced.current) {
@@ -196,22 +205,19 @@ const MiloModel3D = ({ reaction, poof, stripping, fx, drag, onReady }: MiloModel
 			/// parfois le nouveau code avec les anciennes props, et plantait)
 			onReady?.();
 		}
-	}, [scene, equippedMeshNames, accessoryMeshNames, onReady]);
-
-	/// Action qui joue en ce moment : tout fondu part d'elle. Sans ce suivi,
-	/// équiper un chapeau pendant l'arrivée faisait partir HatLook d'un Idle
-	/// arrêté, l'arrivée restait à plein poids et les deux poses se mélangeaient.
-	const currentRef = useRef<THREE.AnimationAction | null>(null);
+	}, [scene, dressing, equippedMeshNames, accessoryMeshNames, onReady]);
 
 	const idleAction = useCallback(
 		() => findAction(actions, "Idle") ?? findAction(actions, Object.keys(actions)[0] ?? ""),
 		[actions],
 	);
 
-	const fadeTo = useCallback((next: THREE.AnimationAction | null, once: boolean, speed = 1) => {
-		if (!next) return;
+	const fadeTo = useCallback((wanted: THREE.AnimationAction | null, once: boolean, speed = 1) => {
+		if (!wanted) return;
 		const prev = currentRef.current;
-		if (prev === next && !once) return;
+		if (prev === wanted && !once) return;
+		/// (même geste relancé avant sa fin : on fond vers son double)
+		const next = prev === wanted && wanted.isRunning() ? twinAction(mixer, wanted) : wanted;
 		next.reset();
 		next.setEffectiveTimeScale(speed);
 		next.setEffectiveWeight(1);
@@ -220,7 +226,7 @@ const MiloModel3D = ({ reaction, poof, stripping, fx, drag, onReady }: MiloModel
 		next.play();
 		if (prev && prev !== next) next.crossFadeFrom(prev, 0.3, false);
 		currentRef.current = next;
-	}, []);
+	}, [mixer]);
 
 	/// Entrée en scène, puis attente en boucle
 	useEffect(() => {
@@ -304,7 +310,7 @@ const MiloModel3D = ({ reaction, poof, stripping, fx, drag, onReady }: MiloModel
 		/// Sous le nuage : plus aucun accessoire
 		if (!bare.current && t >= POOF_TIMING.hideAt) {
 			bare.current = true;
-			applyEquippedAccessories(scene, []);
+			dressing.wear([]);
 		}
 		/// Fumée dissipée et serveur d'accord : retour à l'état réel (vide, ou
 		/// la tenue d'avant si le retrait a échoué)
@@ -314,7 +320,7 @@ const MiloModel3D = ({ reaction, poof, stripping, fx, drag, onReady }: MiloModel
 			spin.rotation.y = 0;
 			spin.position.y = 0;
 			spin.scale.set(1, 1, 1);
-			applyEquippedAccessories(scene, equippedRef.current);
+			dressing.setOutfit(equippedRef.current);
 		}
 	});
 
@@ -323,10 +329,10 @@ const MiloModel3D = ({ reaction, poof, stripping, fx, drag, onReady }: MiloModel
 			<group ref={dragRef}>
 				<group ref={spinRef} position={[0, 0, -1]}>
 					<primitive object={scene} scale={1} rotation={[0, -0.05, 0]} />
+					<primitive object={dressing.group} />
 				</group>
 				<group position={[0, 0, -1]}>
 					<PoofSmoke start={poofStart} height={MILO_HEIGHT} />
-					<OutfitFx3D fx={fx} height={MILO_HEIGHT} />
 				</group>
 			</group>
 		</group>
@@ -340,13 +346,17 @@ const MyMiloPage: React.FC = () => {
 	/// « Tout enlever » : déclencheur de la pirouette, et retrait en cours
 	const [poof, setPoof] = useState(0);
 	const [stripping, setStripping] = useState(false);
-	/// Étincelles ou fumée à l'endroit de l'objet qu'on équipe ou retire
-	const [fx, setFx] = useState<OutfitFx | null>(null);
-	const fxNonce = useRef(0);
-	const playFx = useCallback((kind: OutfitFx["kind"], type: CosmeticType) => {
-		fxNonce.current += 1;
-		setFx({ kind, type, nonce: fxNonce.current });
-	}, []);
+	/// Objet que Milo enfile ou retire
+	const [dressing, setDressing] = useState<DressingRequest | null>(null);
+	const dressingNonce = useRef(0);
+	const gestureTimer = useRef(0);
+	useEffect(() => () => window.clearTimeout(gestureTimer.current), []);
+	/// Attente avant que Milo commente (ms) : le temps qu'il enfile l'objet
+	const cheerDelay = useRef(0);
+	const [quiet, setQuiet] = useState(false);
+	const quietTimer = useRef(0);
+	useEffect(() => () => window.clearTimeout(quietTimer.current), []);
+	const calm = useReducedMotion() ?? false;
 	/// Milo qu'on fait tourner en le tenant (lu par la scène à chaque image)
 	const drag = useRef({ held: false, angle: 0 });
 	const dragX = useRef<{ x: number; id: number } | null>(null);
@@ -420,6 +430,45 @@ const MyMiloPage: React.FC = () => {
 	const notifyError = useCallback((error: unknown) => showToast(getCosmeticErrorMessage(error), "error"), []);
 
 	// ── Tenue ────────────────────────────────────────────────────────────────
+	/// Ramène Milo à l'écran s'il en dépasse trop ; vrai si la page a dû bouger
+	const bringMiloIntoView = () => {
+		const canvas = liveCanvas.current;
+		if (!canvas) return false;
+		const { top, bottom, height } = canvas.getBoundingClientRect();
+		const seen = Math.min(bottom, window.innerHeight) - Math.max(top, TOP_BAR);
+		if (seen >= Math.min(height, window.innerHeight - TOP_BAR) * 0.85) return false;
+		canvas.scrollIntoView({ behavior: "smooth", block: "center" });
+		return true;
+	};
+
+	/// Milo enfile l'objet avec le geste qui va avec, ou le retire. (animations
+	/// réduites : l'objet apparaît, ou disparaît, simplement)
+	const playDressing = (kind: DressingRequest["kind"], item: Cosmetic) => {
+		window.clearTimeout(gestureTimer.current);
+		const gesture = dressingGesture(item.type);
+		if (calm || !gesture) return;
+		dressingNonce.current += 1;
+		const nonce = dressingNonce.current;
+		const wait = kind === "on" && bringMiloIntoView() ? SCROLL_BACK : SHEET_CLOSING;
+		setDressing({
+			nonce,
+			kind,
+			type: item.type,
+			rarity: item.rarity,
+			mesh: item.mesh_name,
+			replaces: equippedByType.get(item.type)?.mesh_name,
+			wait,
+		});
+		if (kind === "off") return;
+		gestureTimer.current = window.setTimeout(() => setReaction({ clip: gesture.clip, nonce }), wait * 1000);
+		/// Il s'habille : sa bulle s'efface (elle cacherait le chapeau qui tombe),
+		/// puis revient avec son commentaire
+		cheerDelay.current = (wait + gesture.setAt) * 1000;
+		setQuiet(true);
+		window.clearTimeout(quietTimer.current);
+		quietTimer.current = window.setTimeout(() => setQuiet(false), cheerDelay.current);
+	};
+
 	const equipOutfit = async (item: Cosmetic) => {
 		if (isBusy) return;
 		const costume = blocked.get(item.type);
@@ -427,14 +476,12 @@ const MyMiloPage: React.FC = () => {
 			notifyBlocked(item.type, costume);
 			return;
 		}
-		const clip = EQUIP_REACTIONS[item.type];
-		if (clip) setReaction((prev) => ({ clip, nonce: (prev?.nonce ?? 0) + 1 }));
-		if (!calm) playFx("equip", item.type);
+		setPicker(null);
+		playDressing("on", item);
 		/// Un costume retire en arrivant ce qu'il empêche de porter
 		const freed = slotsFreedBy(item, equippedByType.keys()).map((type) => equippedByType.get(type));
 		try {
 			await equipMutation.mutateAsync({ cosmeticId: item.id, equipped: true });
-			setPicker(null);
 			for (const other of freed) {
 				if (other) await unequipMutation.mutateAsync(other.type);
 			}
@@ -449,11 +496,10 @@ const MyMiloPage: React.FC = () => {
 
 	const unequipType = (type: CosmeticType) => {
 		if (isBusy) return;
-		if (!calm && equippedByType.has(type)) playFx("unequip", type);
-		unequipMutation.mutate(type, {
-			onSuccess: () => setPicker(null),
-			onError: notifyError,
-		});
+		setPicker(null);
+		const item = equippedByType.get(type);
+		if (item) playDressing("off", item);
+		unequipMutation.mutate(type, { onError: notifyError });
 	};
 
 	// ── Roue ─────────────────────────────────────────────────────────────────
@@ -560,11 +606,11 @@ const MyMiloPage: React.FC = () => {
 	})();
 
 	// ── Mise en scène (affichage seulement) ──────────────────────────────────
-	const calm = useReducedMotion() ?? false;
-
 	/// Milo commente ce qu'on vient de lui mettre. On compare l'équipement à
 	/// celui du rendu précédent ; le premier chargement ne déclenche rien.
 	const [cheer, setCheer] = useState<string | null>(null);
+	const cheerTimer = useRef(0);
+	useEffect(() => () => window.clearTimeout(cheerTimer.current), []);
 	const seenOutfit = useRef<Map<CosmeticType, number> | null>(null);
 	const seenWheel = useRef<Set<number> | null>(null);
 	useEffect(() => {
@@ -579,10 +625,19 @@ const MyMiloPage: React.FC = () => {
 
 		const newOutfit = [...equippedByType.values()].find((item) => prevOutfit.get(item.type) !== item.id);
 		const newWheel = wheelItems.find((item) => !prevWheel.has(item.id));
-		if (newOutfit) setCheer(OUTFIT_CHEERS[newOutfit.id % OUTFIT_CHEERS.length](newOutfit.name));
-		else if (newWheel) setCheer(WHEEL_CHEERS[newWheel.id % WHEEL_CHEERS.length](newWheel.name));
+		/// (il le dit une fois l'objet en place, pas pendant qu'il l'enfile)
+		const say = (text: string, about?: Cosmetic) => {
+			window.clearTimeout(cheerTimer.current);
+			cheerTimer.current = window.setTimeout(() => {
+				/// (refusé entre-temps par le serveur : il n'en parle pas)
+				if (!about || seenOutfit.current?.get(about.type) === about.id) setCheer(text);
+			}, cheerDelay.current);
+			cheerDelay.current = 0;
+		};
+		if (newOutfit) say(OUTFIT_CHEERS[newOutfit.id % OUTFIT_CHEERS.length](newOutfit.name), newOutfit);
+		else if (newWheel) say(WHEEL_CHEERS[newWheel.id % WHEEL_CHEERS.length](newWheel.name));
 		else if (outfit.size === 0 && wheel.size === 0 && (prevOutfit.size > 0 || prevWheel.size > 0)) {
-			setCheer("Me revoilà au naturel !");
+			say("Me revoilà au naturel !");
 		}
 	}, [locker, equippedByType, wheelItems]);
 
@@ -739,7 +794,7 @@ const MyMiloPage: React.FC = () => {
 											reaction={reaction}
 											poof={poof}
 											stripping={stripping}
-											fx={fx}
+											dressing={dressing}
 											drag={drag.current}
 											onReady={handleModelReady}
 										/>
@@ -755,7 +810,7 @@ const MyMiloPage: React.FC = () => {
 									)}
 								</header>
 
-								<MiloBubble text={bubbleText} className="mm-stage__bubble" />
+								<MiloBubble text={bubbleText} className={`mm-stage__bubble${quiet ? " is-quiet" : ""}`} />
 
 								{isError && (
 									<div className="mm-stage__error" role="alert">

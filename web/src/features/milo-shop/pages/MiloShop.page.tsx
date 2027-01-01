@@ -24,6 +24,7 @@ import {
 } from "@features/cosmetics/store/cosmetics.queries";
 import ShopItemCard from "@features/milo-shop/components/ShopItemCard.component";
 import PurchaseModal from "@features/milo-shop/components/PurchaseModal.component";
+import ShopHeroArt from "@features/milo-shop/components/ShopHeroArt.component";
 import { formatMiloros } from "@features/milo-shop/utils/format";
 
 /// Réexporté : Mon Milo et le casier affichent les objets avec le même visuel
@@ -151,13 +152,7 @@ const BoutiquePage: React.FC = () => {
 							</div>
 						</div>
 
-						<div className="ms-hero__art" aria-hidden="true">
-							<div className="ms-hero__sun" />
-							<img className="ms-hero__milo" src="/shop.png" alt="" draggable={false} />
-							<img className="ms-hero__e ms-hero__e--1" src="/landing/emoji/t_shirt.webp" alt="" />
-							<img className="ms-hero__e ms-hero__e--2" src="/landing/emoji/sparkles.webp" alt="" />
-							<img className="ms-hero__e ms-hero__e--3" src="/landing/emoji/gem_stone.webp" alt="" />
-						</div>
+						<ShopHeroArt />
 					</header>
 
 					{/* ---------- Filtres ---------- */}

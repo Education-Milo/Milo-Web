@@ -9,6 +9,7 @@ import {
 	DUEL_MILO_FOV,
 } from "@features/duels/utils/duelMiloFrame";
 import { cameraDistanceFor } from "@features/my-milo/utils/miloModel";
+import type { DressingRequest } from "@features/my-milo/utils/dressing";
 import { isWebGLAvailable } from "@shared/utils/webgl";
 
 /// Milo 3D PERSISTANT : une scène par « canal », créée une fois puis déplacée
@@ -114,6 +115,7 @@ interface SceneProps {
 	dance: DuelDance | null;
 	facing: Facing;
 	spinRef?: { current: number };
+	dressing?: DressingRequest | null;
 }
 
 /** Configure la scène (taille, boucle de rendu) et y rend Milo avec ces props */
@@ -139,6 +141,7 @@ async function renderShared(channel: SharedMiloChannel, props: SceneProps, pause
 					facing={props.facing}
 					focusY={framing.focusY}
 					spinRef={props.spinRef}
+					dressing={props.dressing}
 					onReady={s.handleReady}
 					onBusyChange={s.handleBusy}
 				/>
@@ -160,6 +163,9 @@ interface SharedMilo3DProps {
 	onBusyChange?: (busy: boolean) => void;
 	/// Rotation ajoutée (radians), lue à chaque image : pour tourner Milo à la souris
 	spinRef?: { current: number };
+	/// Il s'habille sous nos yeux : le dernier objet mis ou retiré (null au
+	/// départ). À donner toujours, ou jamais, pour un même canal
+	dressing?: DressingRequest | null;
 	/// Attente avant de créer la scène, la toute première fois (la création
 	/// fige l'écran un instant : mieux vaut qu'elle suive une animation d'arrivée)
 	firstMountDelayMs?: number;
@@ -174,15 +180,16 @@ const SharedMilo3D: React.FC<SharedMilo3DProps> = ({
 	onReady,
 	onBusyChange,
 	spinRef,
+	dressing,
 	firstMountDelayMs = 0,
 	className = "",
 }) => {
 	const hostRef = useRef<HTMLDivElement>(null);
 	const [attached, setAttached] = useState(false);
 	const [ready, setReady] = useState(false);
-	const latest = useRef({ equippedMeshNames, dance, facing, spinRef, onReady, onBusyChange });
+	const latest = useRef({ equippedMeshNames, dance, facing, spinRef, dressing, onReady, onBusyChange });
 	useLayoutEffect(() => {
-		latest.current = { equippedMeshNames, dance, facing, spinRef, onReady, onBusyChange };
+		latest.current = { equippedMeshNames, dance, facing, spinRef, dressing, onReady, onBusyChange };
 	});
 
 	/// Accroche la toile du canal à cet hôte (après l'attente, la première fois)
@@ -245,8 +252,8 @@ const SharedMilo3D: React.FC<SharedMilo3DProps> = ({
 	/// Nouvelle tenue, nouvelle animation : la scène est rendue à nouveau
 	useEffect(() => {
 		if (!attached || getShared(channel).host !== hostRef.current) return;
-		void renderShared(channel, { equippedMeshNames, dance, facing, spinRef });
-	}, [attached, channel, equippedMeshNames, dance, facing, spinRef]);
+		void renderShared(channel, { equippedMeshNames, dance, facing, spinRef, dressing });
+	}, [attached, channel, equippedMeshNames, dance, facing, spinRef, dressing]);
 
 	return <div ref={hostRef} className={`duel-milo-3d${ready ? " is-ready" : ""} ${className}`.trim()} aria-hidden="true" />;
 };

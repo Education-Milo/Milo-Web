@@ -481,6 +481,9 @@ h1.mm-title {
 	transform: rotate(45deg);
 	border-radius: 0 0 4px 0;
 }
+/* Milo s'habille : la bulle s'efface le temps du geste */
+.mm-bubble { transition: opacity 0.2s ease, scale 0.25s ease; transform-origin: 20% 100%; }
+.mm-bubble.is-quiet { opacity: 0; scale: 0.9; }
 .mm-bubble__ghost,
 .mm-bubble__typed { grid-area: 1 / 1; }
 .mm-bubble__ghost { visibility: hidden; }
