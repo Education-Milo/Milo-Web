@@ -2,9 +2,9 @@ import * as THREE from "three";
 import { MILO_MODEL_PATH } from "@features/my-milo/utils/preloadMilo";
 
 /// Modèle 3D de Milo. Contient les clips : 67, Arrival, Disapointed,
-/// EquipGlasses, EquipTie, EquipTop, Explaining, HatLook, Hello, Idle, Idle2, Idle3,
-/// Point, Read, ReadLoop, Success, Thinking, Walk, writingBoard, FirstClassment,
-/// OpenGift, ChooseDoc, ChooseDocLoop.
+/// EquipGlasses, EquipPants, EquipShoes, EquipTie, EquipTop, Explaining, HatLook,
+/// Hello, Idle, Idle2, Idle3, Point, Read, ReadLoop, Success, Thinking, Walk,
+/// writingBoard, FirstClassment, OpenGift, ChooseDoc, ChooseDocLoop.
 /// (Walk : un cycle de marche en boucle ; Point : Milo montre la porte de la
 /// classe du doigt, à sa gauche. Tous deux joués par l'accueil.
 /// Read : Milo fait apparaître un livre bleu au logo de Milo et l'ouvre ;
@@ -133,9 +133,10 @@ export const KNOWN_ACCESSORY_MESH_NAMES = [
 /// type "dance") référence l'un d'eux dans son champ `mesh_name`.
 /// Liste tenue à jour d'après le .glb lui-même : un clip qui n'y figure pas
 /// ne joue jamais, la case de la boutique resterait vide.
-/// EquipTop, EquipGlasses et EquipTie n'y figurent pas exprès : ce sont les
-/// réactions de « Mon Milo » quand on équipe un haut, des lunettes, une
-/// cravate ou un nœud, pas des danses.
+/// EquipTop, EquipGlasses, EquipTie, EquipPants et EquipShoes n'y figurent pas
+/// exprès : ce sont les gestes de Milo quand il enfile un haut, des lunettes,
+/// une cravate ou un nœud, un pantalon, des chaussures (cf. dressing.ts), pas
+/// des danses.
 /// Idle2 et Idle3 non plus : ce sont des attentes (cf. IDLE_CLIPS).
 export const KNOWN_ANIMATION_CLIPS = [
 	"67",
@@ -518,6 +519,21 @@ export function alternateIdlesOnLoop(
 	return () => {
 		mixer.removeEventListener("loop", onLoop);
 	};
+}
+
+/// Rejouer un geste qui n'est pas fini : le même clip, sur une seconde action.
+/// Le fondu passe de l'une à l'autre ; relancer la même ferait sauter la pose.
+const twinClips = new WeakMap<THREE.AnimationClip, THREE.AnimationClip>();
+export function twinAction(mixer: THREE.AnimationMixer, action: THREE.AnimationAction) {
+	const clip = action.getClip();
+	let twin = twinClips.get(clip);
+	if (!twin) {
+		/// (les courbes sont partagées, rien n'est recopié)
+		twin = new THREE.AnimationClip(clip.name, clip.duration, clip.tracks, clip.blendMode);
+		twinClips.set(clip, twin);
+		twinClips.set(twin, clip);
+	}
+	return mixer.clipAction(twin, action.getRoot());
 }
 
 /* ==========================================================================
