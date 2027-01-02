@@ -8,6 +8,7 @@ import {
 	SHOES_LANDING,
 	SHOES_TAPS,
 	dressingGesture,
+	dressingPace,
 	readTrack,
 	tieSway,
 	type DressingGesture,
@@ -19,6 +20,9 @@ import { SPARK, Sparks, rgb } from "@features/my-milo/utils/dressingSparks";
 /// Milo s'habille : l'objet arrive dans ses mains, tombe sur sa tête, remonte
 /// le long de ses jambes… pendant le geste qui va avec, dans une gerbe aux
 /// couleurs de sa rareté. Retiré, il rapetisse dans une petite bouffée de fumée.
+///
+/// Équipé coup sur coup, il ne lâche rien : chaque objet attend que ses mains
+/// soient libres, et l'effet du précédent finit pendant que le suivant arrive.
 ///
 /// Tout se calcule à partir du temps du clip : rien ne se dérègle si l'écran
 /// ralentit. Positions dans le repère de Milo (unités du .glb, Y en haut, il
@@ -50,6 +54,15 @@ const hash = (i: number, k: number) => {
    L'objet
    ========================================================================== */
 
+/// Ses maillages (sans ceux que d'autres effets y ont accrochés)
+function meshesOf(root: THREE.Object3D) {
+	const meshes: THREE.Mesh[] = [];
+	root.traverse((child) => {
+		if ((child as THREE.Mesh).isMesh && !child.name.startsWith("__")) meshes.push(child as THREE.Mesh);
+	});
+	return meshes;
+}
+
 const SAMPLES = 24;
 const tmpM = new THREE.Matrix4();
 const tmpBone = new THREE.Matrix4();
@@ -65,7 +78,7 @@ class WornObject {
 	low = 0;
 	high = 0;
 	radius = 1;
-	readonly meshes: THREE.Mesh[] = [];
+	readonly meshes: THREE.Mesh[];
 	private readonly skinned: boolean;
 	private readonly base = new THREE.Matrix4();
 	private readonly binds: THREE.Matrix4[];
@@ -81,9 +94,7 @@ class WornObject {
 	constructor(root: THREE.Object3D, scene: THREE.Object3D) {
 		this.root = root;
 		this.scene = scene;
-		root.traverse((child) => {
-			if ((child as THREE.Mesh).isMesh && !child.name.startsWith("__")) this.meshes.push(child as THREE.Mesh);
-		});
+		this.meshes = meshesOf(root);
 		this.skinned = this.meshes.some((mesh) => (mesh as THREE.SkinnedMesh).isSkinnedMesh);
 		this.binds = this.meshes.map((mesh) => ((mesh as THREE.SkinnedMesh).isSkinnedMesh ? (mesh as THREE.SkinnedMesh).bindMatrix.clone() : new THREE.Matrix4()));
 		this.own = this.meshes.map((mesh) => mesh.material);
@@ -229,6 +240,14 @@ function around(pivot: THREE.Vector3, move: THREE.Vector3, roll: number, scale: 
 /// Hauts évasés, qui descendent jusqu'aux cuisses : un pantalon se remonte dessous
 const LONG_TOPS = new Set(["santa_coat"]);
 
+/// Ce que la page prête à Milo pour qu'il enchaîne ses gestes
+export interface DressingStage {
+	/// Joue ce geste, plus ou moins vite (null : plus rien à enfiler, il attend)
+	perform: (clip: string | null, pace: number) => void;
+	/// Il a fini de s'habiller : voici ce qu'il porte
+	onDressed?: (worn: readonly string[]) => void;
+}
+
 interface Act {
 	request: DressingRequest;
 	gesture: DressingGesture;
@@ -238,18 +257,32 @@ interface Act {
 	lit: THREE.Color;
 	object: WornObject;
 	old: WornObject | null;
-	/// Ce que Milo portait au début
-	worn: string[];
 	t: number;
+	/// Attente avant le geste ; `begun` : il l'a commencé
+	delay: number;
+	begun: boolean;
 	waited: number;
 	followed: boolean;
 	/// Sans geste (clip absent ou coupé) : l'objet apparaît simplement
 	loose: boolean;
 	oldGone: boolean;
+	/// L'objet est apparu (ou, pour un retrait, il est parti)
 	shown: boolean;
+	/// Ses mains sont libres
+	done: boolean;
+	/// Un autre geste a pris la suite à cet instant du sien
+	cutAt: number;
+	/// L'objet ne lui appartient plus : seul l'effet finit
+	free: boolean;
 	/// Points d'où partent les gerbes, pris quand elles partent
 	origins: Map<string, THREE.Vector3>;
 	glints: number[];
+}
+
+/// Les couleurs d'un effet
+function paint({ rarity }: DressingRequest) {
+	const style = DRESSING_STYLES[rarity] ?? DRESSING_STYLES.commun;
+	return { style, accent: rgb(style.accent), light: rgb(style.light), lit: new THREE.Color(style.light).lerp(tmpC.set("#ffffff"), 0.4) };
 }
 
 /// Durée de l'effet après la mise en place, et celle d'un retrait
@@ -265,15 +298,34 @@ const BEHIND = -1.35;
 const HAT_DROP = 1.35;
 const HAT_FALL = 7 / 24;
 
+/// Une matière libérée ne l'est qu'après ce délai (cf. WornObject.spent)
+const SPENT_AFTER = 0.5;
+
 export class Dressing {
 	readonly group = new THREE.Group();
+	/// Prépare ce qui va s'afficher, pour que son arrivée ne fige pas l'écran
+	prepare: ((objects: THREE.Object3D[]) => void) | null = null;
+	/// Absent (cabine de la boutique) : l'écran joue les gestes lui-même, et un
+	/// nouvel objet remplace aussitôt le précédent
+	stage: DressingStage | null = null;
+
 	private readonly sparks = new Sparks();
 	private readonly roots = new Map<string, THREE.Object3D>();
+	/// La tenue à porter, et ce qu'on voit sur lui (cf. outfit)
 	private target: string[] = [];
+	private worn: string[] = [];
 	private dressed = "\n";
-	private act: Act | null = null;
-	private garbage: THREE.Material[] = [];
+	/// Ce qui s'affiche : l'objet qu'il enfile, et les effets qui finissent
+	private acts: Act[] = [];
+	/// Le dernier objet qu'il a pris en main : c'est son geste qui joue
+	private lead: Act | null = null;
+	/// Ceux qui attendent leur tour (`ready` : heure à partir de laquelle ils peuvent commencer)
+	private queue: { request: DressingRequest; ready: number }[] = [];
+	private busy = false;
+	private clock = 0;
+	private garbage: { material: THREE.Material; at: number }[] = [];
 
+	private readonly eye = new THREE.Vector3();
 	private readonly toCamera = new THREE.Vector3(0, 0, 1);
 	private readonly p = new THREE.Vector3();
 	private readonly q = new THREE.Vector3();
@@ -294,104 +346,285 @@ export class Dressing {
 
 	/* ---------- Ce qu'on lui demande ---------- */
 
-	/// La tenue à porter. Pendant un geste, elle attend que l'objet arrive.
+	/// La tenue à porter. Ce qu'il n'a pas encore enfilé attend son tour.
 	setOutfit(names: readonly string[]) {
 		this.target = [...names];
-		const act = this.act;
-		if (!act) this.dress(this.target);
-		else if (act.request.kind === "on") {
-			/// (l'objet n'en fait plus partie : le serveur a refusé, ou on a changé d'avis)
-			if (!this.target.includes(act.object.root.name)) this.stop();
-			else if (act.shown) this.dress(this.target);
+		/// Ce qui n'en fait plus partie n'est plus à mettre : le serveur a refusé, ou
+		/// on a changé d'avis (sauf ce que l'objet suivant va remplacer)
+		this.queue = this.queue.filter(({ request }) => this.target.includes(request.mesh ?? ""));
+		const wanted = (act: Act) => {
+			const mesh = act.object.root.name;
+			return this.target.includes(mesh) || this.queue.some(({ request }) => request.replaces === mesh || request.frees?.includes(mesh));
+		};
+		for (const act of [...this.acts]) {
+			if (act.request.kind === "off" || act.free || wanted(act)) continue;
+			if (act !== this.lead || act.done) this.letGo(act);
+			else if (!this.stage) return this.stop();
+			else {
+				this.drop(act);
+				this.next();
+			}
 		}
+		this.refresh();
+		this.tell();
 	}
 
 	/// La tenue, tout de suite et sans effet
 	wear(names: readonly string[]) {
 		this.target = [...names];
 		this.stop();
-		this.dress(this.target);
 	}
 
-	/// Milo met ou retire un objet. Renvoie ce qui va s'afficher, à préparer
-	/// pour que son arrivée ne fige pas l'écran.
-	play(request: DressingRequest): THREE.Object3D[] {
+	/// « Tout enlever » : rien de plus n'arrive, il garde ce qu'on voit sur lui
+	halt() {
+		const leaving = this.acts.filter((act) => act.request.kind === "off").map((act) => act.object.root.name);
+		this.target = this.worn.filter((name) => !leaving.includes(name));
+		this.queue = [];
+		if (this.lead && !this.lead.shown) {
+			this.drop(this.lead);
+			this.stage?.perform(null, 1);
+		}
+		this.refresh();
+		this.tell([]);
+	}
+
+	/// Milo met ou retire un objet. Vrai s'il est alors en train de s'habiller
+	play(request: DressingRequest) {
+		if (!this.stage) this.stop();
+		if (request.kind === "on") this.putOn(request);
+		else this.takeOff(request);
+		this.tell();
+		return this.busy;
+	}
+
+	/// Fin immédiate : chaque objet est à sa place, plus aucun effet
+	stop() {
+		this.queue = [];
+		for (const act of [...this.acts]) this.drop(act);
+		this.refresh();
+		updateTorsoVisibility(this.scene);
+		this.tell();
+	}
+
+	dispose() {
 		this.stop();
-		const root = request.mesh ? this.roots.get(request.mesh) : undefined;
+		this.sweep(Infinity);
+		this.sparks.dispose();
+	}
+
+	/* ---------- L'un après l'autre ---------- */
+
+	private putOn(asked: DressingRequest) {
+		const root = asked.mesh ? this.roots.get(asked.mesh) : undefined;
+		/// (absent du modèle : il n'y a rien à montrer)
+		if (!root || !dressingGesture(asked.type)) return;
+		/// Un objet du même emplacement attendait : il ne sera pas mis
+		const skipped = this.queue.find(({ request }) => request.type === asked.type)?.request;
+		this.queue = this.queue.filter(({ request }) => request !== skipped);
+		const request: DressingRequest = {
+			...asked,
+			replaces: skipped ? skipped.replaces : asked.replaces,
+			frees: [...(asked.frees ?? []), ...(skipped?.frees ?? [])].filter((name) => this.worn.includes(name)),
+		};
+		const gone = [asked.mesh, asked.replaces, skipped?.mesh];
+		this.target = [...this.target.filter((name) => !gone.includes(name)), root.name];
+
+		const { lead } = this;
+		const delay = this.stage ? (request.wait ?? 0) : 0;
+		if (skipped && request.mesh === request.replaces) {
+			/// (celui qu'il porte encore : il n'a rien à faire)
+		} else if (lead && !lead.done && !lead.shown && !lead.loose && lead.request.type === request.type) this.swap(lead, request, root);
+		else if (lead && !lead.done) this.queue.push({ request, ready: this.clock + delay });
+		else this.begin(request, delay);
+		this.refresh();
+		this.prepare?.(meshesOf(root));
+	}
+
+	/// Il prend l'objet en main
+	private begin(request: DressingRequest, delay: number) {
+		const root = this.roots.get(request.mesh ?? "");
 		const gesture = dressingGesture(request.type);
-		if (!root || !gesture) return [];
-		const on = request.kind === "on";
-		const worn = this.target.filter((name) => name !== request.mesh || !on);
-		const old = on && request.replaces && request.replaces !== request.mesh ? this.roots.get(request.replaces) : undefined;
-		const others = this.target.filter((name) => name !== request.mesh && name !== request.replaces);
-		this.target = on && request.mesh ? [...others, request.mesh] : others;
-		const style = DRESSING_STYLES[request.rarity] ?? DRESSING_STYLES.commun;
-		this.act = {
+		if (!root || !gesture) return;
+		const before = request.replaces && request.replaces !== request.mesh ? this.roots.get(request.replaces) : undefined;
+		for (const act of this.acts) {
+			act.cutAt = Math.min(act.cutAt, act.t);
+			/// (l'effet précédent finit sans l'objet, qui repasse dans ses mains)
+			if (act.object.root === root || act.object.root === before) this.letGo(act);
+		}
+		this.lead = this.act(request, gesture, root, before?.visible ? before : undefined);
+		this.lead.delay = delay;
+		this.lead.begun = !this.stage;
+		this.refresh();
+	}
+
+	private act(request: DressingRequest, gesture: DressingGesture, root: THREE.Object3D, before?: THREE.Object3D) {
+		const act: Act = {
 			request,
 			gesture,
-			style,
-			accent: rgb(style.accent),
-			light: rgb(style.light),
-			lit: new THREE.Color(style.light).lerp(tmpC.set("#ffffff"), 0.4),
+			...paint(request),
 			object: new WornObject(root, this.scene),
-			old: old?.visible ? new WornObject(old, this.scene) : null,
-			worn,
-			t: on ? 0 : -(request.wait ?? 0),
+			old: before ? new WornObject(before, this.scene) : null,
+			t: 0,
+			delay: 0,
+			begun: true,
 			waited: 0,
 			followed: false,
 			loose: false,
 			oldGone: false,
 			shown: false,
+			done: false,
+			cutAt: Infinity,
+			free: false,
 			origins: new Map(),
 			glints: [],
 		};
-		this.dress(worn);
-		return this.act.object.meshes;
+		this.acts.push(act);
+		return act;
 	}
 
-	/// Fin immédiate : l'objet est à sa place, plus aucun effet
-	stop() {
-		const act = this.act;
-		this.sparks.begin(1);
-		this.sparks.end();
-		if (!act) return;
-		this.act = null;
-		this.garbage.forEach((material) => material.dispose());
-		this.garbage = [];
-		for (const object of [act.object, act.old]) {
-			if (!object) continue;
-			object.release();
-			this.garbage.push(...object.spent);
+	/// Un autre objet du même emplacement, avant que le premier n'apparaisse : le
+	/// geste continue avec lui
+	private swap(lead: Act, request: DressingRequest, root: THREE.Object3D) {
+		const { replaces, frees = [] } = lead.request;
+		if (root === lead.object.root) return;
+		if (request.mesh === replaces && !lead.oldGone) {
+			/// (finalement, il garde celui qu'il porte)
+			this.drop(lead);
+			this.next();
+			return;
 		}
-		this.dress(this.target);
+		this.release(lead.object);
+		for (const act of this.acts) if (act !== lead && act.object.root === root) this.letGo(act);
+		Object.assign(lead, paint(request), {
+			request: { ...request, replaces, frees: [...frees, ...(request.frees ?? [])] },
+			object: new WornObject(root, this.scene),
+		});
+	}
+
+	private takeOff(request: DressingRequest) {
+		const waiting = this.queue.find((one) => one.request.type === request.type)?.request;
+		this.queue = this.queue.filter((one) => one.request !== waiting);
+		const lead = this.lead && !this.lead.done && this.lead.request.type === request.type ? this.lead : null;
+		/// Ce qu'on voit à cet emplacement : il n'a peut-être pas encore mis ce
+		/// qu'on lui retire
+		let seen = waiting ? waiting.replaces : request.mesh;
+		if (lead) seen = lead.shown ? lead.request.mesh : lead.oldGone ? null : lead.request.replaces;
+		const gone = [request.mesh, request.replaces, waiting?.mesh, seen];
+		this.target = this.target.filter((name) => !gone.includes(name));
+		if (lead) this.drop(lead);
+		if (seen) this.vanish(seen, request);
+		if (lead) this.next();
+		this.refresh();
+	}
+
+	/// L'objet s'en va dans une bouffée de fumée
+	private vanish(mesh: string, request: DressingRequest) {
+		const root = this.roots.get(mesh);
+		const gesture = dressingGesture(request.type);
+		if (!root?.visible || !gesture) return;
+		for (const act of this.acts) if (act.object.root === root) this.letGo(act);
+		this.act({ ...request, mesh }, gesture, root).t = -(request.wait ?? 0);
+	}
+
+	/// Au suivant ; sinon, il retourne à l'attente
+	private next() {
+		const one = this.queue.shift();
+		if (one) this.begin(one.request, Math.max(0, one.ready - this.clock));
+		else this.stage?.perform(null, 1);
+	}
+
+	/// L'objet reprend sa place normale ; son effet peut finir sans lui
+	private letGo(act: Act) {
+		if (act.free) return;
+		act.free = true;
+		act.shown = true;
+		this.release(act.object);
+		this.leave(act);
+		/// (un pantalon qu'il remontait repasse sous son haut)
 		updateTorsoVisibility(this.scene);
 	}
 
-	dispose() {
-		this.stop();
-		this.garbage.forEach((material) => material.dispose());
-		this.garbage = [];
-		this.sparks.dispose();
+	/// L'objet qu'il remplace n'est plus là
+	private leave(act: Act) {
+		act.oldGone = true;
+		if (act.old) this.release(act.old);
+		act.old = null;
 	}
 
-	private dress(names: readonly string[]) {
-		const key = [...names].sort().join("\n");
+	private drop(act: Act) {
+		const { shown } = act;
+		this.letGo(act);
+		act.shown = shown;
+		this.acts = this.acts.filter((other) => other !== act);
+		if (this.lead === act) this.lead = null;
+		if (this.acts.length) return;
+		/// (plus d'effet : aucune particule ne reste à l'image)
+		this.sparks.begin(1);
+		this.sparks.end();
+	}
+
+	private release(object: WornObject) {
+		object.release();
+		for (const material of object.spent) this.garbage.push({ material, at: this.clock });
+		object.spent.length = 0;
+	}
+
+	private sweep(now: number) {
+		this.garbage = this.garbage.filter(({ material, at }) => {
+			if (now - at < SPENT_AFTER) return true;
+			material.dispose();
+			return false;
+		});
+	}
+
+	/// Prévient la page quand il a fini de s'habiller
+	private tell(worn = this.target) {
+		const { lead, queue } = this;
+		const busy = queue.length > 0 || (lead !== null && lead.t < lead.gesture.setAt);
+		const over = this.busy && !busy;
+		this.busy = busy;
+		if (over) this.stage?.onDressed?.(worn);
+	}
+
+	/* ---------- Ce qu'on voit sur lui ---------- */
+
+	/// Sa tenue, sans ce qu'il n'a pas encore enfilé, et avec ce qui attend d'être remplacé
+	private outfit() {
+		const names = new Set(this.target);
+		const hold = ({ mesh, replaces, frees = [] }: DressingRequest, gone = false) => {
+			names.delete(mesh ?? "");
+			if (replaces && !gone) names.add(replaces);
+			for (const name of frees) names.add(name);
+		};
+		for (const { request } of [...this.queue].reverse()) hold(request);
+		for (const act of this.acts) {
+			if (act.shown) continue;
+			if (act.request.kind === "on") hold(act.request, act.oldGone);
+			else {
+				/// (retrait refusé : l'objet rendu attend que celui-ci soit parti)
+				names.delete(act.request.replaces ?? "");
+				names.add(act.object.root.name);
+			}
+		}
+		return [...names].sort();
+	}
+
+	private refresh() {
+		const names = this.outfit();
+		const key = names.join("\n");
 		if (key === this.dressed) return;
 		this.dressed = key;
+		this.worn = names;
 		applyEquippedAccessories(this.scene, names);
 	}
 
 	/* ---------- À chaque image ---------- */
 
 	update(delta: number, action: THREE.AnimationAction | null, camera: THREE.Camera) {
-		const act = this.act;
-		if (!act) return;
 		const dt = Math.min(delta, 0.1);
-		const on = act.request.kind === "on";
-		if (on) this.follow(act, dt, action);
-		else act.t += dt;
-		const { gesture, object, old } = act;
-		const t = act.t;
+		this.clock += dt;
+		if (this.garbage.length) this.sweep(this.clock);
+		if (!this.acts.length) return;
 
 		/// Le groupe se cale sur Milo : on y travaille dans son repère
 		const { scene, group } = this;
@@ -401,38 +634,63 @@ export class Dressing {
 		scene.updateMatrixWorld();
 		group.updateMatrixWorld();
 		tmpM.copy(scene.matrixWorld).invert();
-		const eye = camera.getWorldPosition(this.toCamera).applyMatrix4(tmpM);
+		const eye = camera.getWorldPosition(this.eye).applyMatrix4(tmpM);
 
-		if (on) {
-			if (old && !act.oldGone) {
-				if (t >= gesture.leaveAt) {
-					act.oldGone = true;
-					old.release();
-					if (!act.shown) this.dress(act.worn.filter((name) => name !== act.request.replaces));
-				} else if (gesture.leaveAt < gesture.showAt) this.shrink(old, 1 - (gesture.leaveAt - t) / 0.16);
-			}
-			if (act.request.type === "cosmetic_hat" && !act.shown) this.hatDrop = this.roomAbove(object, camera);
-			if (!act.shown && t >= gesture.showAt) {
-				act.shown = true;
-				this.dress(this.target);
-			}
-			if (t > gesture.gather[0] - 0.05) this.pose(act, Math.max(t, gesture.showAt));
-		} else if (t < OFF_TIME) this.shrink(object, t / OFF_TIME);
-		else if (!act.shown) {
-			act.shown = true;
-			object.release();
-			this.dress(this.target);
+		/// L'heure de chacun, puis ce qui apparaît ou s'en va…
+		for (const act of this.acts) {
+			if (act === this.lead) this.follow(act, dt, action);
+			else act.t += dt;
+			this.advance(act);
 		}
+		if (this.lead && !this.lead.done && this.lead.t >= this.lead.gesture.freeAt) {
+			this.lead.done = true;
+			if (this.queue.length) this.next();
+		}
+		for (const act of [...this.acts]) if (act.t >= this.endOf(act)) this.drop(act);
+		this.refresh();
 
-		eye.sub(object.center).normalize();
+		/// … puis la place des objets, et les particules
 		this.sparks.begin(group.matrixWorld.getMaxScaleOnAxis());
-		if (on) this.draw(act, t);
-		else this.drawOff(act, t);
+		for (const act of this.acts) {
+			if (act.request.kind === "on") {
+				if (!act.free) this.carry(act, camera);
+				this.toCamera.subVectors(eye, act.object.center).normalize();
+				this.draw(act, act.t);
+			} else {
+				if (!act.shown) this.shrink(act.object, act.t / OFF_TIME);
+				this.toCamera.subVectors(eye, act.object.center).normalize();
+				this.drawOff(act, act.t);
+			}
+		}
 		this.sparks.end();
+		this.tell();
+	}
 
-		const shoes = act.request.type === "cosmetic_shoes" && !act.loose;
-		const end = on ? Math.max(gesture.setAt + AFTER, shoes ? SHOES_TAPS[SHOES_TAPS.length - 1].at + 0.6 : 0) : OFF_END;
-		if (t >= end) this.stop();
+	private endOf({ request, gesture, loose, cutAt }: Act) {
+		if (request.kind === "off") return OFF_END;
+		const end = gesture.setAt + AFTER;
+		if (request.type !== "cosmetic_shoes" || loose || cutAt < Infinity) return end;
+		return Math.max(end, SHOES_TAPS[SHOES_TAPS.length - 1].at + 0.6);
+	}
+
+	/// L'objet remplacé s'en va, le nouveau apparaît ; ou l'objet retiré disparaît
+	private advance(act: Act) {
+		const { gesture, t } = act;
+		if (act.free) return;
+		if (act.request.kind === "off") {
+			if (t >= OFF_TIME) this.letGo(act);
+			return;
+		}
+		if (!act.oldGone && t >= gesture.leaveAt) this.leave(act);
+		if (t >= gesture.showAt) act.shown = true;
+	}
+
+	/// L'objet qu'il enfile, et celui qu'il remplace, à leur place du moment
+	private carry(act: Act, camera: THREE.Camera) {
+		const { gesture, object, old, t } = act;
+		if (old && gesture.leaveAt < gesture.showAt) this.shrink(old, 1 - (gesture.leaveAt - t) / 0.16);
+		if (act.request.type === "cosmetic_hat" && !act.shown) this.hatDrop = this.roomAbove(object, camera);
+		if (t > gesture.gather[0] - 0.05) this.pose(act, Math.max(t, gesture.showAt));
 	}
 
 	/// D'où le chapeau peut tomber sans dépasser du haut de l'image
@@ -447,10 +705,19 @@ export class Dressing {
 
 	/// Le temps de l'effet est celui du geste
 	private follow(act: Act, dt: number, action: THREE.AnimationAction | null) {
+		if (!act.begun) {
+			act.delay -= dt;
+			if (act.delay > 0) return;
+			act.begun = true;
+			this.stage?.perform(act.gesture.clip, dressingPace(this.queue.length));
+			return;
+		}
 		const playing = action?.getClip().name === act.gesture.clip;
 		if (playing && action && !act.loose) {
 			act.followed = true;
 			act.t = Math.max(act.t, action.time);
+			/// D'autres attendent : il se dépêche
+			if (this.stage) action.timeScale = THREE.MathUtils.damp(action.timeScale, dressingPace(this.queue.length), 9, dt);
 			return;
 		}
 		act.waited += dt;
@@ -459,7 +726,7 @@ export class Dressing {
 		if (!act.loose && (act.followed ? act.t < act.gesture.setAt : act.waited > MAX_WAIT)) {
 			act.loose = true;
 			const now = act.t;
-			act.gesture = { ...act.gesture, leaveAt: now, gather: [now, now], showAt: now, setAt: now };
+			act.gesture = { ...act.gesture, leaveAt: now, gather: [now, now], showAt: now, setAt: now, freeAt: now };
 		}
 	}
 
@@ -533,7 +800,7 @@ export class Dressing {
 				/// Ample tant qu'il le remonte : il passe par-dessus le haut au lieu de
 				/// le traverser. En place, il s'ajuste et le haut retombe dessus.
 				/// (sous un manteau long, il reste dessous)
-				const under = this.target.some((name) => LONG_TOPS.has(name));
+				const under = this.worn.some((name) => LONG_TOPS.has(name));
 				const loose = under ? 0 : 1 - smooth((t - gesture.setAt + 0.02) / 0.1);
 				const wide = 1 + 0.13 * loose + 0.16 * Math.exp(-9 * since);
 				object.tuck(1 - loose);
@@ -726,7 +993,7 @@ export class Dressing {
 	/// Des reflets qui s'allument sur l'objet, un grand d'abord
 	private drawGlints(act: Act, t: number) {
 		const x0 = t - act.gesture.setAt - 0.16;
-		if (x0 < 0) return;
+		if (x0 < 0 || act.free) return;
 		const { object } = act;
 		if (!act.glints.length) {
 			/// les points qui font face à la caméra, le plus haut à droite en premier
@@ -782,7 +1049,8 @@ export class Dressing {
 		}
 		SHOES_TAPS.forEach((tap, k) => {
 			const y = t - tap.at;
-			if (y <= 0 || y >= 0.45) return;
+			/// (il ne tape plus du pied s'il est passé à l'objet suivant)
+			if (y <= 0 || y >= 0.45 || tap.at > act.cutAt) return;
 			const u = y / 0.45;
 			this.q.set(tap.side * 1.12, 0.04, 0.55);
 			this.sparks.add(SPARK.ring, this.q, 0.5 + 1.5 * easeOut(u), 0.15 + 0.42 * easeOut(u), act.light, 0.85 * (1 - u) ** 1.3, 0, 0.3);

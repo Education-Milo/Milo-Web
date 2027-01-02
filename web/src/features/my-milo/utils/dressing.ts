@@ -7,8 +7,9 @@ import type { CosmeticRarity, CosmeticType } from "@features/cosmetics/store/cos
 
 /// Une demande d'habillage : mettre (`on`) ou retirer (`off`) un objet
 export interface DressingRequest {
-	/// Change à chaque demande : remettre le même objet rejoue l'effet
-	nonce: number;
+	/// Demande passée par une propriété de la scène : change à chaque fois, pour
+	/// que remettre le même objet rejoue l'effet
+	nonce?: number;
 	kind: "on" | "off";
 	type: CosmeticType;
 	rarity: CosmeticRarity;
@@ -16,7 +17,10 @@ export interface DressingRequest {
 	mesh: string | null;
 	/// Maillage qu'il remplace, au même emplacement
 	replaces?: string | null;
-	/// Retrait : attente avant qu'il ne s'en aille (le casier finit de se fermer)
+	/// Maillages d'autres emplacements qui partent quand il arrive (un costume
+	/// retire ce qui ne va pas avec lui)
+	frees?: readonly string[];
+	/// Attente avant de commencer, en secondes (le casier finit de se fermer)
 	wait?: number;
 }
 
@@ -34,26 +38,34 @@ export interface DressingGesture {
 	showAt: number;
 	/// … et il est en place : c'est là que l'effet éclate
 	setAt: number;
+	/// Ses mains sont libres (et ses pieds au sol) : si un autre objet attend, il
+	/// enchaîne sans finir de s'admirer
+	freeAt: number;
 }
 
-const GLASSES: DressingGesture = { clip: "EquipGlasses", leaveAt: at(5), gather: [at(3), at(13)], showAt: at(13), setAt: at(37) };
-const TOP: DressingGesture = { clip: "EquipTop", leaveAt: at(45), gather: [at(17), at(44)], showAt: at(45), setAt: at(45) };
+const GLASSES: DressingGesture = { clip: "EquipGlasses", leaveAt: at(5), gather: [at(3), at(13)], showAt: at(13), setAt: at(37), freeAt: at(43) };
+const TOP: DressingGesture = { clip: "EquipTop", leaveAt: at(45), gather: [at(17), at(44)], showAt: at(45), setAt: at(45), freeAt: at(52) };
 
 const GESTURES: Partial<Record<CosmeticType, DressingGesture>> = {
 	/// Il lève les yeux : le chapeau apparaît au-dessus de lui et lui tombe sur la tête
-	cosmetic_hat: { clip: "HatLook", leaveAt: at(7), gather: [at(10), at(28)], showAt: at(28), setAt: at(41) },
+	cosmetic_hat: { clip: "HatLook", leaveAt: at(7), gather: [at(10), at(28)], showAt: at(28), setAt: at(41), freeAt: at(47) },
 	/// Il tient les lunettes devant lui, les lève et les pose sur son nez
 	cosmetic_glasses: GLASSES,
 	cosmetic_mustache: { ...GLASSES, gather: [at(16), at(35)], showAt: at(36), setAt: at(36) },
 	/// La cravate apparaît entre ses doigts ; il l'ajuste, puis la lâche, fier
-	cosmetic_tie: { clip: "EquipTie", leaveAt: at(5), gather: [at(3), at(13)], showAt: at(13), setAt: at(40) },
+	cosmetic_tie: { clip: "EquipTie", leaveAt: at(5), gather: [at(3), at(13)], showAt: at(13), setAt: at(40), freeAt: at(45) },
 	cosmetic_shirt: TOP,
 	cosmetic_gloves: TOP,
 	/// Il attrape le pantalon à ses pieds et le remonte en trois coups
-	cosmetic_pant: { clip: "EquipPants", leaveAt: at(4), gather: [at(2), at(9)], showAt: at(9), setAt: at(36) },
+	cosmetic_pant: { clip: "EquipPants", leaveAt: at(4), gather: [at(2), at(9)], showAt: at(9), setAt: at(36), freeAt: at(44) },
 	/// Les chaussures arrivent pendant qu'il est en l'air
-	cosmetic_shoes: { clip: "EquipShoes", leaveAt: at(5), gather: [at(16), at(35)], showAt: at(36), setAt: at(36) },
+	cosmetic_shoes: { clip: "EquipShoes", leaveAt: at(5), gather: [at(16), at(35)], showAt: at(36), setAt: at(36), freeAt: at(49) },
 };
+
+/// Vitesse du geste selon le nombre d'objets qui attendent : pressé, Milo se
+/// dépêche ; le dernier, il prend son temps pour l'admirer
+const PACES = [1, 1.5, 1.8, 2] as const;
+export const dressingPace = (waiting: number) => PACES[Math.min(waiting, PACES.length - 1)];
 
 /// Le geste d'une sorte d'objet, ou null (danses et stickers ne se portent pas)
 export const dressingGesture = (type: CosmeticType): DressingGesture | null => GESTURES[type] ?? null;

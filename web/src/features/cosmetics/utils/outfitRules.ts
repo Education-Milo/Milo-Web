@@ -21,8 +21,12 @@ interface WornItem {
 	mesh_name: string | null;
 }
 
+/**
+ * Emplacements qu'un objet ferme aux autres. Jamais le sien : le casque VR,
+ * rangé avec les lunettes, se bloquait lui-même (ni affiché, ni retirable).
+ */
 const blockedBy = (item: WornItem): readonly string[] =>
-	(item.mesh_name && COSTUME_BLOCKED_SLOTS[item.mesh_name]) || [];
+	((item.mesh_name && COSTUME_BLOCKED_SLOTS[item.mesh_name]) || []).filter((type) => type !== item.type);
 
 /** Emplacements fermés par la tenue, avec le costume qui ferme chacun. */
 export const blockedSlots = <T extends WornItem>(worn: Iterable<T | null | undefined>) => {

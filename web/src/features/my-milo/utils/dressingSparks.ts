@@ -8,7 +8,7 @@ import * as THREE from "three";
 export const SPARK = { star: 0, glow: 1, ring: 2, confetti: 3, puff: 4, rays: 5, dot: 6 } as const;
 type SparkShape = (typeof SPARK)[keyof typeof SPARK];
 
-const CAPACITY = 240;
+const CAPACITY = 320;
 type Rgb = readonly [number, number, number];
 
 /// Couleur telle qu'à l'écran (le shader l'écrit sans la convertir)
